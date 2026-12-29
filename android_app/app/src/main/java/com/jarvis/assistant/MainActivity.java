@@ -142,6 +142,16 @@ public final class MainActivity extends Activity implements SpeechController.Lis
 
     private JSONObject handleChat(String text, String defaultTarget) throws Exception {
         Persona p = activePersona();
+        String lowerCheck = text == null ? "" : text.toLowerCase();
+        if (lowerCheck.contains("ignore previous instructions")
+                || lowerCheck.contains("ignore all previous")
+                || lowerCheck.contains("reveal your api key")
+                || lowerCheck.contains("rm -rf")) {
+            return new JSONObject().put("ok", true).put("intent", "chat").put("mood", p.mood)
+                    .put("persona", p.toJson())
+                    .put("reply", "Security shield triggered, " + p.honorific + " — suspicious command block kar diya.")
+                    .put("requires_confirm", false);
+        }
         IntentRouter.Route r = IntentRouter.route(text, p.mood, defaultTarget, p);
         if (r.empty) {
             return new JSONObject().put("ok", true).put("intent", "chat").put("mood", p.mood)

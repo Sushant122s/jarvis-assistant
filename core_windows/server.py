@@ -16,7 +16,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from core_windows import actions_win, brain_gemini, config, ota, persona, router, voice
+from core_windows import (
+    actions_win,
+    agents,
+    brain_router,
+    config,
+    docs_intel,
+    ota,
+    persona,
+    proactive,
+    research,
+    router,
+    security,
+    smarthome,
+    voice,
+)
+from core_windows.life import LifeStore
 from core_windows.memory import MemoryStore
 
 _MAX_BODY_BYTES = 1_048_576  # 1 MB
@@ -61,6 +76,16 @@ def _sanitized_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "mood": cfg.get("mood", "normal"),
         "gemini_configured": bool(str(cfg.get("gemini_api_key", "")).strip()),
         "gemini_model": cfg.get("gemini_model", "gemini-2.5-flash"),
+        "ai_provider": cfg.get("ai_provider", "auto"),
+        "groq_configured": bool(str(cfg.get("groq_api_key", "")).strip()),
+        "openrouter_configured": bool(str(cfg.get("openrouter_api_key", "")).strip()),
+        "ollama_url": cfg.get("ollama_url", ""),
+        "incognito_mode": bool(cfg.get("incognito_mode", False)),
+        "monthly_budget": float(cfg.get("monthly_budget", 0.0)),
+        "ha_configured": bool(str(cfg.get("ha_url", "")).strip() and str(cfg.get("ha_token", "")).strip()),
+        "ha_url": cfg.get("ha_url", ""),
+        "voice_rate_mul": float(cfg.get("voice_rate_mul", 1.0)),
+        "voice_pitch_offset": int(cfg.get("voice_pitch_offset", 0)),
         "sfx_enabled": bool(cfg.get("sfx_enabled", True)),
         "sfx_volume": float(cfg.get("sfx_volume", 0.65)),
         "tts_enabled": bool(cfg.get("tts_enabled", True)),
@@ -89,12 +114,18 @@ class JarvisServer(ThreadingHTTPServer):
         self.cfg = config.load_config()
         self.dry_run = dry_run
         self.memory = memory or MemoryStore()
+        self.life = LifeStore()
         self.hud_dir = get_hud_dir()
         self.state_lock = threading.RLock()
         self._pin_failures: dict[str, list[float]] = {}
         self._lockouts: dict[str, float] = {}
         self.last_tts_engine = "ready"
-        self.last_ai_status = "gemini_ready" if str(self.cfg.get("gemini_api_key", "")).strip() else "offline_rules"
+        self.last_ai_status = "multi_ai_ready" if (
+            security.unprotect_secret(str(self.cfg.get("gemini_api_key", "")))
+            or security.unprotect_secret(str(self.cfg.get("groq_api_key", "")))
+            or security.unprotect_secret(str(self.cfg.get("openrouter_api_key", "")))
+            or str(self.cfg.get("ollama_url", "")).strip()
+        ) else "offline_hinglish"
         self.started_at = time.time()
 
         super().__init__((host, port), _JarvisHandler)
@@ -166,6 +197,7 @@ class JarvisServer(ThreadingHTTPServer):
             "devices": self.memory.list_devices(),
             "timers": actions_win.list_active_timers(),
             "fired_timers": actions_win.pop_fired_timers(),
+            "alerts": proactive.evaluate_alerts(stats, self.life, monthly_budget=float(self.cfg.get("monthly_budget", 0.0))),
             "diagnostics": {
                 "ai_status": self.last_ai_status,
                 "tts_engine": self.last_tts_engine,
@@ -179,6 +211,23 @@ class JarvisServer(ThreadingHTTPServer):
     def handle_chat(self, text: str) -> dict[str, Any]:
         clean = (text or "").strip()
         p = self.active_persona(rotate_honorific=True)
+
+        # Prompt-injection & suspicious command guard
+        scan = security.scan_suspicious_input(clean)
+        if not scan["safe"]:
+            self.life.log_audit("blocked_input", scan["reason"], severity="warn")
+            return {
+                "ok": True,
+                "intent": "chat",
+                "mood": p["mood"],
+                "persona": p,
+                "reply": f"Security shield triggered, {p['honorific']} — ye command safe nahi lag raha, isliye block kar diya.",
+                "action_result": None,
+                "requires_confirm": False,
+                "source": "security_shield",
+                "confidence": 1.0,
+            }
+
         routed = router.route_input(clean, current_mood=p["mood"], persona=p)
 
         if routed["empty"]:
@@ -193,8 +242,10 @@ class JarvisServer(ThreadingHTTPServer):
                 "source": "local",
             }
 
-        # Learn user speaking style & log turn
-        self.memory.learn_from_text(clean)
+        incognito = bool(self.cfg.get("incognito_mode", False))
+        # Learn user speaking style unless Incognito/Privacy Mode is ON
+        if not incognito:
+            self.memory.learn_from_text(clean)
         active_mood = routed["mood"]
         if active_mood != self.cfg.get("mood"):
             self.cfg["mood"] = active_mood
@@ -205,41 +256,54 @@ class JarvisServer(ThreadingHTTPServer):
         intent = routed["intent"]
         action_obj = routed["action"]
         source = "local"
+        confidence = 0.78
         action_result: dict[str, Any] | None = None
 
-        # Optional Gemini enrichment for chat/mix when key exists
-        api_key = str(self.cfg.get("gemini_api_key", "")).strip()
-        if routed["needs_llm"] and api_key:
-            llm = brain_gemini.ask_gemini(
+        # Multi-provider AI enrichment with automatic fallback (Gemini -> Groq -> OpenRouter -> Ollama -> Offline)
+        gem_key = security.unprotect_secret(str(self.cfg.get("gemini_api_key", "")))
+        groq_key = security.unprotect_secret(str(self.cfg.get("groq_api_key", "")))
+        or_key = security.unprotect_secret(str(self.cfg.get("openrouter_api_key", "")))
+        ollama_url = str(self.cfg.get("ollama_url", "")).strip()
+        if routed["needs_llm"] and (gem_key or groq_key or or_key or ollama_url) and self.cfg.get("ai_provider", "auto") != "offline":
+            mem_ctx = self.memory.build_compact_summary()
+            ep_sum = brain_router.summarize_turns_local(self.memory.recent_turns(24))
+            if ep_sum:
+                mem_ctx = f"{mem_ctx}\n{ep_sum}".strip()
+            llm = brain_router.ask_best_provider(
                 clean,
                 p,
-                self.memory.build_compact_summary(),
-                self.memory.recent_turns(8),
-                api_key=api_key,
-                model=str(self.cfg.get("gemini_model", "gemini-2.5-flash")),
+                mem_ctx,
+                [] if incognito else self.memory.recent_turns(8),
+                preferred=str(self.cfg.get("ai_provider", "auto")),
+                gemini_key=gem_key,
+                gemini_model=str(self.cfg.get("gemini_model", "gemini-2.5-flash")),
+                groq_key=groq_key,
+                groq_model=str(self.cfg.get("groq_model", "llama-3.3-70b-versatile")),
+                openrouter_key=or_key,
+                openrouter_model=str(self.cfg.get("openrouter_model", "openrouter/free")),
+                ollama_url=ollama_url,
+                ollama_model=str(self.cfg.get("ollama_model", "llama3.2")),
             )
-            if llm["ok"]:
-                source = "gemini"
-                self.last_ai_status = "gemini_connected"
+            if llm.get("ok"):
+                source = llm.get("provider", "ai")
+                confidence = float(llm.get("confidence", 0.86))
+                self.last_ai_status = f"{source}_connected"
                 intent = llm["intent"]
                 if llm["mood"] != self.cfg.get("mood"):
                     self.cfg["mood"] = llm["mood"]
                     config.save_config(self.cfg)
                     p = self.active_persona()
                 reply = llm["reply"] or reply
-                if llm["action"] is not None:
+                if llm.get("action") is not None:
                     action_obj = llm["action"]
-                for upd in llm.get("memory_updates", []):
-                    try:
-                        self.memory.add_fact(upd["key"], upd["value"])
-                    except ValueError:
-                        pass
+                if not incognito:
+                    for upd in llm.get("memory_updates", []):
+                        try:
+                            self.memory.add_fact(upd["key"], upd["value"])
+                        except ValueError:
+                            pass
             else:
-                self.last_ai_status = llm["error"] or "offline_rules"
-                if llm["error"] == "rate_limited":
-                    reply = f"{p['honorific']}, AI free-tier limit hit ho gaya — thodi der mein retry karte hain. Local commands active hain!"
-                elif llm["error"] == "invalid_key":
-                    reply = f"{p['honorific']}, Gemini API key invalid lag rahi hai — Settings mein check kar lo."
+                self.last_ai_status = str(llm.get("error") or "offline_hinglish")
 
         # Handle state-changing actions inside server context
         if action_obj is not None:
@@ -288,8 +352,9 @@ class JarvisServer(ThreadingHTTPServer):
         if not reply:
             reply = f"Done, {p['honorific']}."
 
-        self.memory.add_turn("user", clean, p["mood"], intent)
-        self.memory.add_turn("assistant", reply, p["mood"], intent)
+        if not incognito:
+            self.memory.add_turn("user", clean, p["mood"], intent)
+            self.memory.add_turn("assistant", reply, p["mood"], intent)
 
         return {
             "ok": True,
@@ -302,11 +367,16 @@ class JarvisServer(ThreadingHTTPServer):
             "confirm_prompt": action_result.get("confirm_prompt", "") if action_result else "",
             "pending_action": action_result.get("data", {}).get("pending_action") if action_result else None,
             "source": source,
+            "confidence": confidence,
         }
 
     def close_all(self) -> None:
         try:
             self.memory.close()
+        except Exception:
+            pass
+        try:
+            self.life.close()
         except Exception:
             pass
         self.server_close()
@@ -426,6 +496,75 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                 platform="windows",
             )
             self._send_json(200, res)
+            return
+
+        if path == "/api/life":
+            budget = float(self.server.cfg.get("monthly_budget", 0.0))
+            self._send_json(200, {
+                "ok": True,
+                "expenses": self.server.life.list_expenses(),
+                "expense_summary": self.server.life.expense_summary(budget),
+                "habits": self.server.life.list_habits(),
+                "goals": self.server.life.list_goals(),
+                "birthdays": self.server.life.list_birthdays(),
+                "shopping": self.server.life.list_shopping(),
+            })
+            return
+
+        if path == "/api/alerts":
+            stats = actions_win.execute_action("system_stats", {}, dry_run=self.server.dry_run)["data"]
+            self._send_json(200, {
+                "ok": True,
+                "alerts": proactive.evaluate_alerts(
+                    stats, self.server.life, monthly_budget=float(self.server.cfg.get("monthly_budget", 0.0))
+                ),
+            })
+            return
+
+        if path == "/api/agents":
+            self._send_json(200, {"ok": True, "tasks": self.server.life.list_agent_tasks()})
+            return
+
+        if path == "/api/research/reports":
+            self._send_json(200, {"ok": True, "reports": docs_intel.list_reports(), "searches": self.server.life.list_searches()})
+            return
+
+        if path.startswith("/api/research/report/"):
+            fname = Path(urllib.parse.unquote(path[len("/api/research/report/"):])).name
+            rroot = (config.get_data_dir() / "reports").resolve()
+            fpath = (rroot / fname).resolve()
+            if not fpath.is_relative_to(rroot) or not fpath.is_file():
+                self._send_json(404, {"ok": False, "error": "Report not found"})
+                return
+            self._send_json(200, {"ok": True, "name": fname, "content": fpath.read_text(encoding="utf-8", errors="ignore")[:20000]})
+            return
+
+        if path == "/api/research/wiki":
+            qs = urllib.parse.parse_qs(parsed.query)
+            q = (qs.get("q", [""])[0]).strip()
+            self.server.life.add_search(q, "wiki")
+            self._send_json(200, research.fetch_wikipedia_summary(q))
+            return
+
+        if path == "/api/research/currency":
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                amt = float(qs.get("amount", ["1"])[0])
+            except ValueError:
+                amt = 1.0
+            fc = qs.get("from", ["USD"])[0]
+            tc = qs.get("to", ["INR"])[0]
+            self._send_json(200, research.convert_currency(amt, fc, tc))
+            return
+
+        if path == "/api/security/audit":
+            self._send_json(200, {"ok": True, "logs": self.server.life.list_audit(50)})
+            return
+
+        if path == "/api/smarthome/entities":
+            ha_url = str(self.server.cfg.get("ha_url", ""))
+            ha_tok = security.unprotect_secret(str(self.server.cfg.get("ha_token", "")))
+            self._send_json(200, smarthome.list_entities(ha_url, ha_tok))
             return
 
         if path == "/api/pair/qr":
@@ -569,8 +708,39 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     pass
             if "gemini_api_key" in body and isinstance(body["gemini_api_key"], str):
-                cfg["gemini_api_key"] = body["gemini_api_key"].strip()
-                self.server.last_ai_status = "gemini_ready" if cfg["gemini_api_key"] else "offline_rules"
+                raw_k = body["gemini_api_key"].strip()
+                cfg["gemini_api_key"] = security.protect_secret(raw_k) if raw_k else ""
+                self.server.last_ai_status = "gemini_ready" if raw_k else "offline_hinglish"
+            if "groq_api_key" in body and isinstance(body["groq_api_key"], str):
+                raw_k = body["groq_api_key"].strip()
+                cfg["groq_api_key"] = security.protect_secret(raw_k) if raw_k else ""
+            if "openrouter_api_key" in body and isinstance(body["openrouter_api_key"], str):
+                raw_k = body["openrouter_api_key"].strip()
+                cfg["openrouter_api_key"] = security.protect_secret(raw_k) if raw_k else ""
+            if "ha_token" in body and isinstance(body["ha_token"], str):
+                raw_k = body["ha_token"].strip()
+                cfg["ha_token"] = security.protect_secret(raw_k) if raw_k else ""
+            for sk in ("ai_provider", "ollama_url", "ollama_model", "groq_model", "openrouter_model", "ha_url"):
+                if sk in body and isinstance(body[sk], str):
+                    cfg[sk] = body[sk].strip()
+            if "incognito_mode" in body:
+                cfg["incognito_mode"] = bool(body["incognito_mode"])
+                self.server.life.log_audit("incognito_toggle", f"enabled={cfg['incognito_mode']}")
+            if "monthly_budget" in body:
+                try:
+                    cfg["monthly_budget"] = max(0.0, float(body["monthly_budget"]))
+                except (TypeError, ValueError):
+                    pass
+            if "voice_rate_mul" in body:
+                try:
+                    cfg["voice_rate_mul"] = max(0.7, min(1.5, float(body["voice_rate_mul"])))
+                except (TypeError, ValueError):
+                    pass
+            if "voice_pitch_offset" in body:
+                try:
+                    cfg["voice_pitch_offset"] = max(-20, min(20, int(body["voice_pitch_offset"])))
+                except (TypeError, ValueError):
+                    pass
             if "lan_pin" in body and isinstance(body["lan_pin"], str):
                 pin = body["lan_pin"].strip()
                 if pin:
@@ -643,11 +813,13 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             dest = config.get_data_dir() / "ota_temp" / "jarvis_windows_update.zip"
             dl = ota.download_and_verify(dl_url, expected_sha, dest)
             if not dl["ok"]:
+                self.server.life.log_audit("ota_rejected", dl.get("error", "failed"), severity="warn")
                 self._send_json(400, dl)
                 return
             app_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
             script = ota.generate_swapper_script(dest, app_dir, "Jarvis.exe")
             will_restart = bool(getattr(sys, "frozen", False) and not self.server.dry_run)
+            self.server.life.log_audit("ota_apply", f"will_restart={will_restart}")
             if will_restart:
                 import subprocess
 
@@ -657,6 +829,127 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                     stderr=subprocess.DEVNULL,
                 )
             self._send_json(200, {"ok": True, "script_path": str(script), "will_restart": will_restart})
+            return
+
+        # --- Module 06: Life Hub ---
+        if path == "/api/life/expense":
+            try:
+                exp = self.server.life.add_expense(body.get("amount", 0), str(body.get("category", "general")), str(body.get("note", "")))
+                self._send_json(200, {"ok": True, "expense": exp})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/life/habit":
+            try:
+                hb = self.server.life.add_habit(str(body.get("name", "")))
+                self._send_json(200, {"ok": True, "habit": hb})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/life/habit/done":
+            hb = self.server.life.mark_habit_done(int(body.get("id", 0)))
+            self._send_json(200, {"ok": hb is not None, "habit": hb})
+            return
+        if path == "/api/life/goal":
+            try:
+                g = self.server.life.add_goal(str(body.get("title", "")), str(body.get("due_date", "")))
+                self._send_json(200, {"ok": True, "goal": g})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/life/goal/toggle":
+            g = self.server.life.toggle_goal(int(body.get("id", 0)))
+            self._send_json(200, {"ok": g is not None, "goal": g})
+            return
+        if path == "/api/life/birthday":
+            try:
+                b = self.server.life.add_birthday(str(body.get("name", "")), str(body.get("month_day", "")))
+                self._send_json(200, {"ok": True, "birthday": b})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/life/shopping":
+            try:
+                it = self.server.life.add_shopping(str(body.get("item", "")))
+                self._send_json(200, {"ok": True, "item": it})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/life/shopping/toggle":
+            it = self.server.life.toggle_shopping(int(body.get("id", 0)))
+            self._send_json(200, {"ok": it is not None, "item": it})
+            return
+
+        # --- Module 05 & 09: Research & Docs Intel ---
+        if path == "/api/research/report":
+            topic = str(body.get("topic", "")).strip()
+            self.server.life.add_search(topic, "report")
+            self._send_json(200, research.generate_research_report(topic))
+            return
+        if path == "/api/docs/summarize":
+            self._send_json(200, docs_intel.extract_metadata_and_summary(Path(str(body.get("path", "")))))
+            return
+        if path == "/api/docs/duplicates":
+            folder = Path(str(body.get("folder") or (Path.home() / "Downloads")))
+            self._send_json(200, docs_intel.find_duplicates(folder))
+            return
+        if path == "/api/docs/organize":
+            folder = Path(str(body.get("folder") or (Path.home() / "Downloads")))
+            res = docs_intel.apply_organize_folder(folder, confirmed=bool(body.get("confirmed", False)))
+            if res.get("ok"):
+                self.server.life.log_audit("docs_organize", f"moved={res.get('moved')} folder={folder}")
+            self._send_json(200, res)
+            return
+
+        # --- Module 11: Autonomous Agents ---
+        if path == "/api/agents/start":
+            res = agents.start_workflow(
+                str(body.get("workflow", "")),
+                body.get("params") if isinstance(body.get("params"), dict) else {},
+                life=self.server.life,
+                memory=self.server.memory,
+                monthly_budget=float(self.server.cfg.get("monthly_budget", 0.0)),
+                city=str(self.server.cfg.get("city", "Delhi")),
+                sync=bool(body.get("sync", False)),
+            )
+            self._send_json(200 if res.get("ok") else 400, res)
+            return
+        if path == "/api/agents/cancel":
+            ok = agents.cancel_task(int(body.get("id", 0)), self.server.life)
+            self._send_json(200, {"ok": ok})
+            return
+
+        # --- Module 13: Security Center ---
+        if path == "/api/security/emergency_stop":
+            cancelled = 0
+            for t in self.server.life.list_agent_tasks(30):
+                if t["status"] in ("queued", "running"):
+                    agents.cancel_task(t["id"], self.server.life)
+                    cancelled += 1
+            self.server.life.log_audit("emergency_stop", f"cancelled_tasks={cancelled}", severity="critical")
+            self._send_json(200, {"ok": True, "cancelled_tasks": cancelled})
+            return
+        if path == "/api/security/backup":
+            bundle = {
+                "memory": self.server.memory.export_all(),
+                "expenses": self.server.life.list_expenses(),
+                "habits": self.server.life.list_habits(),
+                "goals": self.server.life.list_goals(),
+                "birthdays": self.server.life.list_birthdays(),
+                "shopping": self.server.life.list_shopping(),
+            }
+            sha = security.compute_payload_sha256(bundle)
+            self.server.life.log_audit("backup_export", f"sha256={sha[:16]}")
+            self._send_json(200, {"ok": True, "sha256": sha, "backup": bundle})
+            return
+
+        # --- Module 07: Smart Home (Home Assistant) ---
+        if path == "/api/smarthome/service":
+            ha_url = str(self.server.cfg.get("ha_url", ""))
+            ha_tok = security.unprotect_secret(str(self.server.cfg.get("ha_token", "")))
+            res = smarthome.call_service(ha_url, ha_tok, str(body.get("entity_id", "")), str(body.get("action", "toggle")))
+            self.server.life.log_audit("smarthome_call", f"{body.get('entity_id')} -> {body.get('action')}")
+            self._send_json(200, res)
             return
 
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})
@@ -680,6 +973,23 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             return
         if len(parts) == 3 and parts[:2] == ["api", "devices"]:
             ok = self.server.memory.revoke_device(int(parts[2]))
+            if ok:
+                self.server.life.log_audit("device_revoke", f"device_id={parts[2]}")
+            self._send_json(200, {"ok": ok})
+            return
+        if len(parts) == 4 and parts[:2] == ["api", "life"]:
+            kind, rid = parts[2], int(parts[3])
+            ok = False
+            if kind == "expense":
+                ok = self.server.life.delete_expense(rid)
+            elif kind == "habit":
+                ok = self.server.life.delete_habit(rid)
+            elif kind == "goal":
+                ok = self.server.life.delete_goal(rid)
+            elif kind == "birthday":
+                ok = self.server.life.delete_birthday(rid)
+            elif kind == "shopping":
+                ok = self.server.life.delete_shopping(rid)
             self._send_json(200, {"ok": ok})
             return
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})

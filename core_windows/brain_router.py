@@ -1,0 +1,153 @@
+"""Multi-provider AI router with automatic fallback: Gemini, Groq, OpenRouter, Ollama, Offline."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from typing import Any
+
+from core_windows import brain_gemini
+from core_windows.persona import build_system_prompt
+
+
+def _ask_openai_compat(
+    endpoint: str,
+    api_key: str,
+    model: str,
+    user_text: str,
+    persona: dict[str, Any],
+    memory_summary: str,
+    recent_turns: list[dict[str, Any]],
+    *,
+    timeout: int = 8,
+) -> dict[str, Any]:
+    """Call OpenAI-compatible chat/completions API (Groq, OpenRouter, Ollama)."""
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": build_system_prompt(persona, memory_summary)}
+    ]
+    for t in (recent_turns or [])[-8:]:
+        role = "assistant" if t.get("role") == "assistant" else "user"
+        txt = str(t.get("text", "")).strip()
+        if txt:
+            messages.append({"role": role, "content": txt})
+    messages.append({"role": "user", "content": user_text})
+
+    headers = {"Content-Type": "application/json", "User-Agent": "JarvisHUD/0.5"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0.75,
+        "max_tokens": 350,
+    }
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        raw = data["choices"][0]["message"]["content"]
+        parsed = brain_gemini.parse_llm_payload(raw, default_mood=persona["mood"])
+        parsed["ok"] = True
+        parsed["error"] = None
+        parsed["confidence"] = 0.85
+        return parsed
+    except urllib.error.HTTPError as exc:
+        err = "rate_limited" if exc.code == 429 else ("invalid_key" if exc.code in (401, 403) else f"http_{exc.code}")
+        return {"ok": False, "error": err, "reply": "", "action": None, "memory_updates": []}
+    except Exception:
+        return {"ok": False, "error": "network_error", "reply": "", "action": None, "memory_updates": []}
+
+
+def ask_best_provider(
+    user_text: str,
+    persona: dict[str, Any],
+    memory_summary: str,
+    recent_turns: list[dict[str, Any]],
+    *,
+    preferred: str = "auto",
+    gemini_key: str = "",
+    gemini_model: str = "gemini-2.5-flash",
+    groq_key: str = "",
+    groq_model: str = "llama-3.3-70b-versatile",
+    openrouter_key: str = "",
+    openrouter_model: str = "openrouter/free",
+    ollama_url: str = "",
+    ollama_model: str = "llama3.2",
+) -> dict[str, Any]:
+    """Try configured AI providers in order with automatic graceful fallback."""
+    pref = (preferred or "auto").strip().lower()
+    if pref == "offline":
+        return {"ok": False, "provider": "offline", "error": "offline_selected", "confidence": 0.6}
+
+    order: list[str]
+    if pref in ("gemini", "groq", "openrouter", "ollama"):
+        order = [pref] + [p for p in ("gemini", "groq", "openrouter", "ollama") if p != pref]
+    else:
+        order = ["gemini", "groq", "openrouter", "ollama"]
+
+    last_err = "no_provider_configured"
+    fallback_used = False
+
+    for idx, prov in enumerate(order):
+        if prov == "gemini" and gemini_key:
+            res = brain_gemini.ask_gemini(
+                user_text, persona, memory_summary, recent_turns, api_key=gemini_key, model=gemini_model
+            )
+        elif prov == "groq" and groq_key:
+            res = _ask_openai_compat(
+                "https://api.groq.com/openai/v1/chat/completions",
+                groq_key, groq_model, user_text, persona, memory_summary, recent_turns,
+            )
+        elif prov == "openrouter" and openrouter_key:
+            res = _ask_openai_compat(
+                "https://openrouter.ai/api/v1/chat/completions",
+                openrouter_key, openrouter_model, user_text, persona, memory_summary, recent_turns,
+            )
+        elif prov == "ollama" and ollama_url:
+            base = ollama_url.rstrip("/")
+            res = _ask_openai_compat(
+                f"{base}/v1/chat/completions",
+                "", ollama_model, user_text, persona, memory_summary, recent_turns, timeout=6,
+            )
+        else:
+            continue
+
+        if res.get("ok"):
+            res["provider"] = prov
+            res["fallback_used"] = fallback_used or (pref != "auto" and prov != pref)
+            res.setdefault("confidence", 0.86)
+            res["uncertainty"] = "Verify critical facts independently." if res["confidence"] < 0.7 else ""
+            return res
+
+        last_err = str(res.get("error") or "provider_failed")
+        fallback_used = True
+
+    return {
+        "ok": False,
+        "provider": "offline",
+        "error": last_err,
+        "fallback_used": fallback_used,
+        "confidence": 0.55,
+    }
+
+
+def summarize_turns_local(turns: list[dict[str, Any]]) -> str:
+    """Compact deterministic summary of older conversation turns (zero RAM/API cost)."""
+    if not turns:
+        return ""
+    user_lines = [str(t.get("text", "")).strip() for t in turns if t.get("role") == "user" and t.get("text")]
+    if not user_lines:
+        return ""
+    topics: list[str] = []
+    for line in user_lines[-10:]:
+        short = line[:60].strip()
+        if short and short not in topics:
+            topics.append(short)
+    return "Recent topics discussed: " + " | ".join(topics[:6])

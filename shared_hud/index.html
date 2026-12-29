@@ -75,6 +75,9 @@
         <button type="button" id="targetSwitch" class="target-switch hidden" title="Switch command target">📱 PHONE</button>
         <span id="topBattery" class="meta-chip">BAT --%</span>
         <span id="topClock" class="meta-chip clock">--:--</span>
+        <button type="button" class="icon-btn" id="btnLife" title="Life Hub">📋</button>
+        <button type="button" class="icon-btn" id="btnAgents" title="Agents & Research">🤖</button>
+        <button type="button" class="icon-btn" id="btnSecurity" title="Security & Alerts">🛡<span id="alertCount" class="badge-dot hidden">0</span></button>
         <button type="button" class="icon-btn" id="btnPalette" title="Command Palette">⌘</button>
         <button type="button" class="icon-btn" id="btnMemory" title="Memory & Notes">🧠</button>
         <button type="button" class="icon-btn" id="btnSettings" title="Settings & Diagnostics">⚙</button>
@@ -208,6 +211,121 @@
     </div>
   </aside>
 
+  <!-- Life Hub Drawer (Expenses, Habits, Goals, Birthdays, Shopping) -->
+  <aside id="lifeDrawer" class="drawer hidden" aria-label="Life Hub">
+    <div class="drawer-head">
+      <h3>LIFE HUB</h3>
+      <button type="button" class="icon-btn" data-close-drawer>✕</button>
+    </div>
+    <div class="drawer-section">
+      <h4>Expenses & Budget <span id="expSummary" class="tag">0</span></h4>
+      <div class="inline-form">
+        <input id="expAmt" class="hud-input" type="number" placeholder="₹ Amount" style="max-width:96px;" />
+        <input id="expCat" class="hud-input" type="text" placeholder="Category (food)" style="max-width:110px;" />
+        <button id="addExpBtn" class="chip-btn" type="button">Add</button>
+      </div>
+      <input id="expNote" class="hud-input" type="text" placeholder="Note (e.g. chai, metro)..." />
+      <ul id="expList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
+      <h4>Habits & Streaks</h4>
+      <div class="inline-form">
+        <input id="habitInput" class="hud-input" type="text" placeholder="e.g. Workout / Reading" />
+        <button id="addHabitBtn" class="chip-btn" type="button">Add</button>
+      </div>
+      <ul id="habitList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
+      <h4>Goals & Deadlines</h4>
+      <div class="inline-form">
+        <input id="goalInput" class="hud-input" type="text" placeholder="Goal title..." />
+        <input id="goalDate" class="hud-input" type="date" style="max-width:130px;" />
+      </div>
+      <button id="addGoalBtn" class="chip-btn" type="button">Add Goal</button>
+      <ul id="goalList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
+      <h4>Birthdays (MM-DD) & Shopping</h4>
+      <div class="inline-form">
+        <input id="bdayName" class="hud-input" type="text" placeholder="Name" />
+        <input id="bdayDate" class="hud-input" type="text" placeholder="MM-DD" maxlength="5" style="max-width:84px;" />
+        <button id="addBdayBtn" class="chip-btn" type="button">Add</button>
+      </div>
+      <ul id="bdayList" class="item-list"></ul>
+      <div class="inline-form" style="margin-top:6px;">
+        <input id="shopInput" class="hud-input" type="text" placeholder="Shopping item..." />
+        <button id="addShopBtn" class="chip-btn" type="button">Add</button>
+      </div>
+      <ul id="shopList" class="item-list"></ul>
+    </div>
+  </aside>
+
+  <!-- Agents, Research & Document Intel Drawer -->
+  <aside id="agentsDrawer" class="drawer hidden" aria-label="Agents & Research">
+    <div class="drawer-head">
+      <h3>AGENTS & RESEARCH</h3>
+      <button type="button" class="icon-btn" data-close-drawer>✕</button>
+    </div>
+    <div class="drawer-section">
+      <h4>Run Multi-Step Workflow</h4>
+      <div class="row-btns">
+        <button class="chip-btn" type="button" data-wf="morning_briefing">Morning Briefing</button>
+        <button class="chip-btn" type="button" data-wf="duplicate_scan">Duplicate Scan</button>
+        <button class="chip-btn" type="button" data-wf="organize_preview">Organize Preview</button>
+        <button class="chip-btn" type="button" data-wf="expense_report">Expense CSV</button>
+      </div>
+      <div class="inline-form" style="margin-top:6px;">
+        <input id="researchTopic" class="hud-input" type="text" placeholder="Research topic (e.g. Quantum AI)" />
+        <button id="btnResearch" class="chip-btn" type="button">Report</button>
+      </div>
+    </div>
+    <div class="drawer-section">
+      <h4>Currency Converter (Live Free)</h4>
+      <div class="inline-form">
+        <input id="curAmt" class="hud-input" type="number" value="100" style="max-width:84px;" />
+        <input id="curFrom" class="hud-input" type="text" value="USD" maxlength="3" style="max-width:68px;" />
+        <input id="curTo" class="hud-input" type="text" value="INR" maxlength="3" style="max-width:68px;" />
+        <button id="btnConvert" class="chip-btn" type="button">Go</button>
+      </div>
+      <small id="curResult" class="hint-text"></small>
+    </div>
+    <div class="drawer-section">
+      <h4>Active & Recent Tasks</h4>
+      <ul id="agentsList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
+      <h4>Saved Reports</h4>
+      <ul id="reportsList" class="item-list"></ul>
+      <pre id="reportPreview" class="report-pre hidden"></pre>
+    </div>
+  </aside>
+
+  <!-- Security, Proactive Alerts & Smart Home Drawer -->
+  <aside id="securityDrawer" class="drawer hidden" aria-label="Security & Alerts">
+    <div class="drawer-head">
+      <h3>SECURITY & ALERTS</h3>
+      <button type="button" class="icon-btn" data-close-drawer>✕</button>
+    </div>
+    <div class="drawer-section">
+      <button id="btnEmergencyStop" class="btn-danger" type="button" style="width:100%;">⛔ EMERGENCY STOP ALL</button>
+      <label class="toggle-row" style="margin-top:6px;"><span>Incognito / Privacy Mode</span><input type="checkbox" id="togIncognito" /></label>
+      <button id="btnFullBackup" class="chip-btn" type="button">Export SHA-256 Backup</button>
+    </div>
+    <div class="drawer-section">
+      <h4>Proactive Alerts</h4>
+      <ul id="alertsList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
+      <h4>Smart Home (Home Assistant)</h4>
+      <ul id="haList" class="item-list"></ul>
+      <button id="btnRefreshHa" class="chip-btn" type="button">Refresh Devices</button>
+    </div>
+    <div class="drawer-section">
+      <h4>Audit Log</h4>
+      <ul id="auditList" class="item-list"></ul>
+    </div>
+  </aside>
+
   <!-- Settings & Diagnostics Drawer -->
   <aside id="settingsDrawer" class="drawer hidden" aria-label="Settings & Diagnostics">
     <div class="drawer-head">
@@ -228,9 +346,23 @@
     </div>
 
     <div class="drawer-section">
-      <h4>AI Brain (Optional Free Gemini Key)</h4>
-      <input id="setGeminiKey" class="hud-input" type="password" placeholder="Paste key locally (never committed)" />
-      <small class="hint-text" id="geminiHint">Not configured — offline mode active.</small>
+      <h4>AI Brain (Free Multi-Provider + Auto Fallback)</h4>
+      <label class="field-label" for="setAiProvider">Preferred Provider</label>
+      <select id="setAiProvider" class="hud-input">
+        <option value="auto">Auto (Best Available)</option>
+        <option value="gemini">Gemini Free Tier</option>
+        <option value="groq">Groq Free Tier (Ultra Fast)</option>
+        <option value="openrouter">OpenRouter Free Models</option>
+        <option value="ollama">Local Ollama (PC)</option>
+        <option value="offline">Offline Hinglish Engine Only</option>
+      </select>
+      <input id="setGeminiKey" class="hud-input" type="password" placeholder="Gemini API key (DPAPI encrypted locally)" />
+      <input id="setGroqKey" class="hud-input" type="password" placeholder="Groq API key (optional free)" />
+      <input id="setOpenrouterKey" class="hud-input" type="password" placeholder="OpenRouter API key (optional free)" />
+      <input id="setMonthlyBudget" class="hud-input" type="number" placeholder="Monthly Budget ₹ (0 = off)" />
+      <input id="setHaUrl" class="hud-input" type="text" placeholder="Home Assistant URL (optional)" />
+      <input id="setHaToken" class="hud-input" type="password" placeholder="Home Assistant Token (optional)" />
+      <small class="hint-text" id="geminiHint">Not configured — rich offline Hinglish engine active.</small>
     </div>
 
     <div class="drawer-section">

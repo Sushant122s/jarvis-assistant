@@ -98,6 +98,36 @@
     getPairQr: () => (isAndroid ? Promise.resolve({ ok: false }) : req("GET", "/api/pair/qr")),
     syncNow: () => (isAndroid ? nativeCall("syncNow") : Promise.resolve({ ok: false })),
 
+    // v0.5.0 Life Hub, Agents, Research, Security & Smart Home (Windows Core)
+    getLife: () => (isAndroid ? Promise.resolve({ ok: false }) : req("GET", "/api/life")),
+    addExpense: (amount, category, note) => req("POST", "/api/life/expense", { amount, category, note }),
+    delExpense: (id) => req("DELETE", `/api/life/expense/${id}`),
+    addHabit: (name) => req("POST", "/api/life/habit", { name }),
+    doneHabit: (id) => req("POST", "/api/life/habit/done", { id }),
+    delHabit: (id) => req("DELETE", `/api/life/habit/${id}`),
+    addGoal: (title, due_date) => req("POST", "/api/life/goal", { title, due_date }),
+    toggleGoal: (id) => req("POST", "/api/life/goal/toggle", { id }),
+    delGoal: (id) => req("DELETE", `/api/life/goal/${id}`),
+    addBirthday: (name, month_day) => req("POST", "/api/life/birthday", { name, month_day }),
+    delBirthday: (id) => req("DELETE", `/api/life/birthday/${id}`),
+    addShopping: (item) => req("POST", "/api/life/shopping", { item }),
+    toggleShopping: (id) => req("POST", "/api/life/shopping/toggle", { id }),
+    delShopping: (id) => req("DELETE", `/api/life/shopping/${id}`),
+
+    getAgents: () => req("GET", "/api/agents"),
+    startWorkflow: (workflow, params = {}) => req("POST", "/api/agents/start", { workflow, params }),
+    cancelWorkflow: (id) => req("POST", "/api/agents/cancel", { id }),
+    listReports: () => req("GET", "/api/research/reports"),
+    getReport: (name) => req("GET", `/api/research/report/${encodeURIComponent(name)}`),
+    convertCurrency: (amount, from, to) => req("GET", `/api/research/currency?amount=${encodeURIComponent(amount)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+
+    getAudit: () => req("GET", "/api/security/audit"),
+    emergencyStop: () => req("POST", "/api/security/emergency_stop", {}),
+    fullBackup: () => req("POST", "/api/security/backup", {}),
+    getAlerts: () => (isAndroid ? Promise.resolve({ ok: true, alerts: [] }) : req("GET", "/api/alerts")),
+    listHaEntities: () => req("GET", "/api/smarthome/entities"),
+    callHaService: (entity_id, action) => req("POST", "/api/smarthome/service", { entity_id, action }),
+
     // Android-only native helpers
     pairLaptop: (host, pin) => (isAndroid ? nativeCall("pairLaptop", { host, pin }) : Promise.resolve({ ok: false })),
     unpairLaptop: () => (isAndroid ? nativeCall("unpairLaptop") : Promise.resolve({ ok: true })),

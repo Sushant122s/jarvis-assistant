@@ -186,7 +186,10 @@
 
   function closeAllDrawers() {
     $("drawerBackdrop").classList.add("hidden");
-    ["paletteDrawer", "memoryDrawer", "settingsDrawer"].forEach((id) => $(id).classList.add("hidden"));
+    ["paletteDrawer", "memoryDrawer", "settingsDrawer", "lifeDrawer", "agentsDrawer", "securityDrawer"].forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.add("hidden");
+    });
   }
 
   function showConfirm(promptText, pendingAction) {
@@ -277,9 +280,18 @@
 
     $("setCustomName").value = s.custom_assistant_name || "";
     $("setCity").value = s.city || "Delhi";
-    $("geminiHint").textContent = s.gemini_configured
-      ? "Gemini API connected (free tier key saved locally)."
-      : "Not configured — offline mode active.";
+    if ($("setAiProvider")) $("setAiProvider").value = s.ai_provider || "auto";
+    if ($("setMonthlyBudget")) $("setMonthlyBudget").value = s.monthly_budget ? String(s.monthly_budget) : "";
+    if ($("setHaUrl")) $("setHaUrl").value = s.ha_url || "";
+    if ($("togIncognito")) $("togIncognito").checked = Boolean(s.incognito_mode);
+    const activeProvs = [];
+    if (s.gemini_configured) activeProvs.push("Gemini");
+    if (s.groq_configured) activeProvs.push("Groq");
+    if (s.openrouter_configured) activeProvs.push("OpenRouter");
+    if (s.ollama_url) activeProvs.push("Ollama");
+    $("geminiHint").textContent = activeProvs.length
+      ? `Connected (DPAPI encrypted): ${activeProvs.join(", ")} + Auto Fallback`
+      : "Rich offline Hinglish engine active (add free Gemini/Groq/OpenRouter keys anytime).";
     $("togSfx").checked = sfx.enabled;
     $("rngSfxVol").value = String(sfx.volume);
     $("togTts").checked = Boolean(s.tts_enabled);
@@ -360,6 +372,14 @@
 
       renderMemory(state);
       renderSettings(state);
+
+      // Update proactive alert badge count
+      const alerts = state.alerts || [];
+      const badge = $("alertCount");
+      if (badge) {
+        badge.textContent = String(alerts.length);
+        badge.classList.toggle("hidden", alerts.length === 0);
+      }
 
       if (state.diagnostics?.memory_recovered) {
         toast("Memory DB recovered from backup after corruption.", true);
@@ -743,11 +763,194 @@
     });
 
     // Drawers
-    $("btnPalette").addEventListener("click", () => openDrawer("paletteDrawer"));
+    $("btnPalette").addEventListener("click", () => { renderPalette(); openDrawer("paletteDrawer"); });
     $("btnMemory").addEventListener("click", () => { openDrawer("memoryDrawer"); refreshState(); });
     $("btnSettings").addEventListener("click", () => { openDrawer("settingsDrawer"); refreshState(); });
+    if ($("btnLife")) $("btnLife").addEventListener("click", () => { openDrawer("lifeDrawer"); refreshLife(); });
+    if ($("btnAgents")) $("btnAgents").addEventListener("click", () => { openDrawer("agentsDrawer"); refreshAgentsAndReports(); });
+    if ($("btnSecurity")) $("btnSecurity").addEventListener("click", () => { openDrawer("securityDrawer"); refreshSecurity(); });
     $("drawerBackdrop").addEventListener("click", closeAllDrawers);
     document.querySelectorAll("[data-close-drawer]").forEach((b) => b.addEventListener("click", closeAllDrawers));
+
+    // v0.5.0 Life Hub / Agents / Research / Security real bindings
+    async function refreshLife() {
+      if (bridge.isAndroid) return;
+      try {
+        const d = await bridge.getLife();
+        const es = d.expense_summary || {};
+        $("expSummary").textContent = es.budget > 0 ? `₹${es.total} / ₹${es.budget} (${es.budget_pct}%)` : `₹${es.total || 0}`;
+        const el = $("expList"); el.innerHTML = "";
+        (d.expenses || []).slice(0, 15).forEach((x) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<span>₹${x.amount} · ${x.category} ${x.note ? "— " + x.note : ""}</span>`;
+          const b = document.createElement("button"); b.className = "mini-btn"; b.textContent = "✕";
+          b.onclick = async () => { await bridge.delExpense(x.id); refreshLife(); };
+          li.appendChild(b); el.appendChild(li);
+        });
+        const hl = $("habitList"); hl.innerHTML = "";
+        (d.habits || []).forEach((h) => {
+          const li = document.createElement("li");
+          const sp = document.createElement("span"); sp.textContent = `🔥 ${h.streak}d · ${h.name}`;
+          const row = document.createElement("div");
+          const okb = document.createElement("button"); okb.className = "mini-btn"; okb.textContent = "✓"; okb.style.color = "var(--accent)";
+          okb.onclick = async () => { await bridge.doneHabit(h.id); sfx.done(); refreshLife(); };
+          const db = document.createElement("button"); db.className = "mini-btn"; db.textContent = "✕";
+          db.onclick = async () => { await bridge.delHabit(h.id); refreshLife(); };
+          row.append(okb, db); li.append(sp, row); hl.appendChild(li);
+        });
+        const gl = $("goalList"); gl.innerHTML = "";
+        (d.goals || []).forEach((g) => {
+          const li = document.createElement("li"); if (g.done) li.classList.add("done");
+          const sp = document.createElement("span"); sp.textContent = `${g.done ? "☑" : "☐"} ${g.title} ${g.due_date ? "(" + g.due_date + ")" : ""}`;
+          sp.style.cursor = "pointer"; sp.onclick = async () => { await bridge.toggleGoal(g.id); refreshLife(); };
+          const db = document.createElement("button"); db.className = "mini-btn"; db.textContent = "✕";
+          db.onclick = async () => { await bridge.delGoal(g.id); refreshLife(); };
+          li.append(sp, db); gl.appendChild(li);
+        });
+        const bl = $("bdayList"); bl.innerHTML = "";
+        (d.birthdays || []).forEach((bd) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<span>🎂 ${bd.name} (${bd.month_day})</span>`;
+          const db = document.createElement("button"); db.className = "mini-btn"; db.textContent = "✕";
+          db.onclick = async () => { await bridge.delBirthday(bd.id); refreshLife(); };
+          li.appendChild(db); bl.appendChild(li);
+        });
+        const sl = $("shopList"); sl.innerHTML = "";
+        (d.shopping || []).forEach((it) => {
+          const li = document.createElement("li"); if (it.done) li.classList.add("done");
+          const sp = document.createElement("span"); sp.textContent = `${it.done ? "☑" : "☐"} ${it.item}`;
+          sp.style.cursor = "pointer"; sp.onclick = async () => { await bridge.toggleShopping(it.id); refreshLife(); };
+          const db = document.createElement("button"); db.className = "mini-btn"; db.textContent = "✕";
+          db.onclick = async () => { await bridge.delShopping(it.id); refreshLife(); };
+          li.append(sp, db); sl.appendChild(li);
+        });
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function refreshAgentsAndReports() {
+      if (bridge.isAndroid) return;
+      try {
+        const [ag, rp] = await Promise.all([bridge.getAgents(), bridge.listReports()]);
+        const al = $("agentsList"); al.innerHTML = "";
+        (ag.tasks || []).forEach((t) => {
+          const li = document.createElement("li");
+          const sp = document.createElement("span");
+          sp.textContent = `[${t.status.toUpperCase()} ${t.progress}%] ${t.workflow}: ${t.result_summary || "..."}`;
+          li.appendChild(sp);
+          if (t.status === "queued" || t.status === "running") {
+            const cb = document.createElement("button"); cb.className = "mini-btn"; cb.textContent = "Cancel";
+            cb.onclick = async () => { await bridge.cancelWorkflow(t.id); refreshAgentsAndReports(); };
+            li.appendChild(cb);
+          }
+          al.appendChild(li);
+        });
+        const rl = $("reportsList"); rl.innerHTML = "";
+        (rp.reports || []).forEach((r) => {
+          const li = document.createElement("li");
+          const sp = document.createElement("span"); sp.textContent = `📄 ${r.name}`; sp.style.cursor = "pointer";
+          sp.onclick = async () => {
+            const doc = await bridge.getReport(r.name);
+            $("reportPreview").textContent = doc.content || "";
+            $("reportPreview").classList.remove("hidden");
+          };
+          li.appendChild(sp); rl.appendChild(li);
+        });
+      } catch (err) { toast(err.message, true); }
+    }
+
+    async function refreshSecurity() {
+      if (bridge.isAndroid) return;
+      try {
+        const [au, al, ha] = await Promise.all([bridge.getAudit(), bridge.getAlerts(), bridge.listHaEntities().catch(() => ({ entities: [] }))]);
+        const alUl = $("alertsList"); alUl.innerHTML = "";
+        if (!(al.alerts || []).length) alUl.innerHTML = "<li><span>All clear — no active alerts.</span></li>";
+        (al.alerts || []).forEach((a) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<span><strong>${a.title}</strong> — ${a.detail}</span>`;
+          alUl.appendChild(li);
+        });
+        const haUl = $("haList"); haUl.innerHTML = "";
+        if (!(ha.entities || []).length) haUl.innerHTML = "<li><span>Home Assistant not linked (set URL & Token in Settings).</span></li>";
+        (ha.entities || []).forEach((e) => {
+          const li = document.createElement("li");
+          const sp = document.createElement("span"); sp.textContent = `${e.name} (${e.state})`;
+          li.appendChild(sp);
+          if (e.entity_id.startsWith("light.") || e.entity_id.startsWith("switch.") || e.entity_id.startsWith("fan.")) {
+            const tb = document.createElement("button"); tb.className = "chip-btn"; tb.textContent = "Toggle";
+            tb.onclick = async () => { await bridge.callHaService(e.entity_id, "toggle"); refreshSecurity(); };
+            li.appendChild(tb);
+          }
+          haUl.appendChild(li);
+        });
+        const auUl = $("auditList"); auUl.innerHTML = "";
+        (au.logs || []).slice(0, 20).forEach((l) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<span>[${l.severity}] <strong>${l.event}</strong> ${l.detail}</span>`;
+          auUl.appendChild(li);
+        });
+      } catch (err) { toast(err.message, true); }
+    }
+
+    if (!bridge.isAndroid) {
+      $("addExpBtn")?.addEventListener("click", async () => {
+        const amt = parseFloat($("expAmt").value); if (!amt) return;
+        await bridge.addExpense(amt, $("expCat").value.trim() || "general", $("expNote").value.trim());
+        $("expAmt").value = ""; $("expNote").value = ""; sfx.done(); refreshLife(); refreshState();
+      });
+      $("addHabitBtn")?.addEventListener("click", async () => {
+        const v = $("habitInput").value.trim(); if (!v) return;
+        await bridge.addHabit(v); $("habitInput").value = ""; sfx.done(); refreshLife();
+      });
+      $("addGoalBtn")?.addEventListener("click", async () => {
+        const v = $("goalInput").value.trim(); if (!v) return;
+        await bridge.addGoal(v, $("goalDate").value); $("goalInput").value = ""; sfx.done(); refreshLife();
+      });
+      $("addBdayBtn")?.addEventListener("click", async () => {
+        const n = $("bdayName").value.trim(), d = $("bdayDate").value.trim(); if (!n || !d) return;
+        await bridge.addBirthday(n, d); $("bdayName").value = ""; $("bdayDate").value = ""; sfx.done(); refreshLife();
+      });
+      $("addShopBtn")?.addEventListener("click", async () => {
+        const v = $("shopInput").value.trim(); if (!v) return;
+        await bridge.addShopping(v); $("shopInput").value = ""; sfx.done(); refreshLife();
+      });
+      document.querySelectorAll("[data-wf]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          sfx.click();
+          await bridge.startWorkflow(btn.dataset.wf, {});
+          toast(`Started workflow: ${btn.dataset.wf}`);
+          setTimeout(refreshAgentsAndReports, 1200);
+        });
+      });
+      $("btnResearch")?.addEventListener("click", async () => {
+        const topic = $("researchTopic").value.trim(); if (!topic) return;
+        $("researchTopic").value = "";
+        await bridge.startWorkflow("research_topic", { topic });
+        toast(`Researching "${topic}"...`);
+        setTimeout(refreshAgentsAndReports, 1800);
+      });
+      $("btnConvert")?.addEventListener("click", async () => {
+        const r = await bridge.convertCurrency($("curAmt").value || 1, $("curFrom").value || "USD", $("curTo").value || "INR");
+        $("curResult").textContent = r.ok ? `${r.amount} ${r.from} = ${r.result} ${r.to} (${r.date})` : (r.error || "Offline");
+      });
+      $("btnEmergencyStop")?.addEventListener("click", async () => {
+        stopSpeaking(); stopListening(); alwaysOn = false; $("btnAlwaysOn").classList.remove("on");
+        const r = await bridge.emergencyStop();
+        sfx.error();
+        toast(`EMERGENCY STOP! Cancelled ${r.cancelled_tasks || 0} active task(s).`, true);
+        refreshSecurity();
+      });
+      $("togIncognito")?.addEventListener("change", async (e) => {
+        await bridge.saveSettings({ incognito_mode: e.target.checked });
+        toast(e.target.checked ? "Incognito Mode ON — nothing logged." : "Incognito Mode OFF.");
+      });
+      $("btnFullBackup")?.addEventListener("click", async () => {
+        const r = await bridge.fullBackup();
+        const blob = new Blob([JSON.stringify(r, null, 2)], { type: "application/json" });
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "jarvis_full_backup.json"; a.click();
+        toast(`Backup exported (SHA-256: ${r.sha256.slice(0, 10)}...)`);
+      });
+      $("btnRefreshHa")?.addEventListener("click", refreshSecurity);
+    }
 
     // Onboarding
     document.querySelectorAll(".persona-choice").forEach((card) => {
@@ -818,6 +1021,9 @@
       const patch = {
         custom_assistant_name: $("setCustomName").value.trim(),
         city: $("setCity").value.trim() || "Delhi",
+        ai_provider: $("setAiProvider")?.value || "auto",
+        monthly_budget: parseFloat($("setMonthlyBudget")?.value || "0") || 0,
+        ha_url: $("setHaUrl")?.value.trim() || "",
         sfx_enabled: $("togSfx").checked,
         sfx_volume: parseFloat($("rngSfxVol").value),
         tts_enabled: $("togTts").checked,
@@ -826,11 +1032,20 @@
       };
       const gKey = $("setGeminiKey").value.trim();
       if (gKey) patch.gemini_api_key = gKey;
+      const groqK = $("setGroqKey")?.value.trim();
+      if (groqK) patch.groq_api_key = groqK;
+      const orK = $("setOpenrouterKey")?.value.trim();
+      if (orK) patch.openrouter_api_key = orK;
+      const haTok = $("setHaToken")?.value.trim();
+      if (haTok) patch.ha_token = haTok;
       const pin = $("setLanPin").value.trim();
       if (pin) patch.lan_pin = pin;
       try {
         const res = await bridge.saveSettings(patch);
         $("setGeminiKey").value = "";
+        if ($("setGroqKey")) $("setGroqKey").value = "";
+        if ($("setOpenrouterKey")) $("setOpenrouterKey").value = "";
+        if ($("setHaToken")) $("setHaToken").value = "";
         $("setLanPin").value = "";
         applyPersona(res.persona);
         sfx.done();
@@ -877,8 +1092,11 @@
       }
     });
 
-    // Android-only UI setup: Target Switcher (shown ONLY when paired!), Pairing, Native Events
+    // Android-only UI setup: hide Windows-only Life/Agents/Security drawers so zero dead buttons exist!
     if (bridge.isAndroid) {
+      $("btnLife")?.classList.add("hidden");
+      $("btnAgents")?.classList.add("hidden");
+      $("btnSecurity")?.classList.add("hidden");
       $("targetSwitch").classList.add("hidden");
       $("winLanSection").classList.add("hidden");
       $("androidPairSection").classList.remove("hidden");

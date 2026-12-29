@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "0.4.0"
+APP_VERSION: str = "0.5.0"
 OTA_REPO: str = "Sushant122s/jarvis-assistant"
 
 MOODS: dict[str, dict[str, str]] = {
@@ -67,6 +67,19 @@ def default_config() -> dict[str, Any]:
         "mood": "normal",
         "gemini_api_key": "",
         "gemini_model": "gemini-2.5-flash",
+        "ai_provider": "auto",  # auto | gemini | groq | openrouter | ollama | offline
+        "groq_api_key": "",
+        "groq_model": "llama-3.3-70b-versatile",
+        "openrouter_api_key": "",
+        "openrouter_model": "openrouter/free",
+        "ollama_url": "",
+        "ollama_model": "llama3.2",
+        "incognito_mode": False,
+        "monthly_budget": 0.0,
+        "ha_url": "",
+        "ha_token": "",
+        "voice_rate_mul": 1.0,
+        "voice_pitch_offset": 0,
         "sfx_enabled": True,
         "sfx_volume": 0.65,
         "tts_enabled": True,
