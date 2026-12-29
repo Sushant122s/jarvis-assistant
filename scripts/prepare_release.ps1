@@ -69,7 +69,7 @@ $Manifest = [ordered]@{
   }
 }
 $ManifestPath = Join-Path $ReleaseDir "latest.json"
-$Manifest | ConvertTo-Json -Depth 4 | Set-Content -Path $ManifestPath -Encoding UTF8
+[System.IO.File]::WriteAllText($ManifestPath, ($Manifest | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
 
 Write-Host "`nRELEASE BUNDLE READY (local only — nothing pushed):" -ForegroundColor Green
 Write-Host "  $WinZipName  ($WinBytes bytes)  SHA256=$WinHash"
