@@ -222,7 +222,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                 if (actResult.optBoolean("requires_confirm", false)) {
                     reply = actResult.optString("confirm_prompt");
                 } else if (reply.isEmpty()) {
-                    reply = actResult.optString("summary") + " (" + p.honorific + ")";
+                    reply = IntentRouter.formatTaskReply(actResult.optString("summary"), actName, p.mood, p.honorific);
                 } else if ("mix".equals(r.intent)) {
                     reply = reply + actResult.optString("summary");
                 }

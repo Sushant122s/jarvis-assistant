@@ -95,6 +95,17 @@ class TestRouter(unittest.TestCase):
         normal = router.format_task_reply("Chrome khol diya.", "open_app", "normal", "Boss")
         self.assertEqual(normal, "Chrome khol diya. (Boss)")
 
+    def test_rich_chat_engine_no_gemini_nag(self):
+        for mood in ("normal", "funny", "roast", "serious"):
+            r = router.route_input("hello", mood, self.p_boy)
+            self.assertNotIn("gemini", r["local_reply"].lower())
+        roast = router.route_input("mujhe roast kar", "normal", self.p_boy)
+        self.assertEqual(roast["mood"], "roast")
+        self.assertNotIn("gemini", roast["local_reply"].lower())
+        joke = router.route_input("koi joke sunao", "funny", self.p_girl)
+        self.assertIn("Ma'am", joke["local_reply"])
+        self.assertNotIn("gemini", joke["local_reply"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

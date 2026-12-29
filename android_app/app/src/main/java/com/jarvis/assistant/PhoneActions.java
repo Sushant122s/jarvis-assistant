@@ -32,6 +32,7 @@ public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
             "torch", "open_app", "volume_change", "volume_mute", "system_stats",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
+            "maps_search", "share_text",
             "add_note", "list_notes", "add_todo", "list_todos",
             "web_search", "open_url", "get_weather", "get_news", "open_settings",
             "switch_persona", "set_mood", "stop_speaking", "memory_wipe"
@@ -93,7 +94,7 @@ public final class PhoneActions {
             Runtime rt = Runtime.getRuntime();
             double ramPct = Math.round(((rt.totalMemory() - rt.freeMemory()) * 1000.0) / Math.max(1, rt.maxMemory())) / 10.0;
 
-            data.put("cpu_percent", 0);
+            data.put("cpu_percent", JSONObject.NULL); // Android 8+ restricts /proc/stat CPU read
             data.put("ram_percent", ramPct);
             data.put("disk_percent", diskPct);
             if (pct >= 0) data.put("battery_percent", pct);
@@ -180,7 +181,66 @@ public final class PhoneActions {
                             return result(true, app + " khol diya!", null, false, "");
                         }
                     }
-                    return result(false, app + " installed nahi mila.", null, false, "");
+                    // Dynamic lookup across ALL installed launcher apps on the phone!
+                    Intent match = findInstalledAppIntent(app);
+                    if (match != null) {
+                        match.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(match);
+                        return result(true, app + " khol diya!", null, false, "");
+                    }
+                    return result(false, "'" + app + "' phone par installed nahi mila.", null, false, "");
+                }
+
+                case "open_whatsapp": {
+                    String txt = a.optString("text", "").trim();
+                    String num = a.optString("number", "").replaceAll("[^0-9]", "");
+                    if (!num.isEmpty()) {
+                        String url = "https://api.whatsapp.com/send?phone=" + num
+                                + (txt.isEmpty() ? "" : "&text=" + URLEncoder.encode(txt, "UTF-8"));
+                        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(i);
+                        return result(true, "WhatsApp chat pre-fill kar diya — Send tap karo!", null, false, "");
+                    }
+                    Intent send = new Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .setPackage("com.whatsapp")
+                            .putExtra(Intent.EXTRA_TEXT, txt)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (send.resolveActivity(ctx.getPackageManager()) != null) {
+                        ctx.startActivity(send);
+                        return result(true, "WhatsApp mein message ready hai — contact chunke Send tap karo!", null, false, "");
+                    }
+                    return result(false, "WhatsApp installed nahi mila.", null, false, "");
+                }
+
+                case "open_sms": {
+                    String num = a.optString("number", "").replaceAll("[^0-9+]", "");
+                    String body = a.optString("body", "");
+                    Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + num))
+                            .putExtra("sms_body", body)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, "SMS app khol diya — Send tap karo!", null, false, "");
+                }
+
+                case "maps_search": {
+                    String q = a.optString("query", "").trim();
+                    Uri uri = Uri.parse(q.isEmpty() ? "geo:0,0" : "geo:0,0?q=" + Uri.encode(q));
+                    Intent i = new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, q.isEmpty() ? "Maps khol diya!" : "Maps par '" + q + "' dikha diya!", null, false, "");
+                }
+
+                case "open_settings": {
+                    String sec = a.optString("section", "").toLowerCase();
+                    String action = "wifi".equals(sec) ? Settings.ACTION_WIFI_SETTINGS
+                            : ("bluetooth".equals(sec) ? Settings.ACTION_BLUETOOTH_SETTINGS
+                            : ("display".equals(sec) ? Settings.ACTION_DISPLAY_SETTINGS
+                            : ("sound".equals(sec) ? Settings.ACTION_SOUND_SETTINGS : Settings.ACTION_SETTINGS)));
+                    Intent i = new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, (sec.isEmpty() ? "Settings" : sec.toUpperCase() + " settings") + " khol di.", null, false, "");
                 }
 
                 case "set_alarm": {
@@ -295,6 +355,30 @@ public final class PhoneActions {
         } catch (Exception exc) {
             return result(false, "Action fail ho gaya: " + exc.getMessage(), null, false, "");
         }
+    }
+
+    private Intent findInstalledAppIntent(String query) {
+        if (query == null || query.isEmpty()) return null;
+        String q = query.toLowerCase().trim();
+        PackageManager pm = ctx.getPackageManager();
+        Intent probe = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        String bestPkg = null;
+        int bestScore = 0;
+        for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(probe, 0)) {
+            CharSequence labelCs = ri.loadLabel(pm);
+            String label = labelCs == null ? "" : labelCs.toString().toLowerCase().trim();
+            String pkg = ri.activityInfo != null ? ri.activityInfo.packageName : "";
+            int score = 0;
+            if (label.equals(q)) score = 100;
+            else if (label.startsWith(q)) score = 80;
+            else if (label.contains(q)) score = 60;
+            else if (pkg.toLowerCase().contains(q)) score = 40;
+            if (score > bestScore) {
+                bestScore = score;
+                bestPkg = pkg;
+            }
+        }
+        return bestPkg != null ? pm.getLaunchIntentForPackage(bestPkg) : null;
     }
 
     private JSONObject fetchWeather(String city) {

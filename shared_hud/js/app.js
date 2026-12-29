@@ -15,10 +15,83 @@
   let energyRaf = null;
   let audioCtxAna = null;
   let continuousListen = true;
+  let alwaysOn = false;
+  let alwaysOnRetryTimer = null;
   let onboardGender = "boy";
   let bootDone = false;
   let activeTarget = "phone"; // Android only: "phone" | "laptop"
   let pendingOta = null;
+
+  const PHONE_COMMANDS = [
+    ["🔦 Torch ON", "torch on"],
+    ["🌑 Torch OFF", "torch off"],
+    ["💬 WhatsApp", "whatsapp kholo"],
+    ["▶ YouTube", "youtube kholo"],
+    ["📸 Camera", "camera kholo"],
+    ["⏰ Alarm 7 AM", "alarm 7 am lagao"],
+    ["🗺 Maps", "maps kholo"],
+    ["📞 Dialer", "dialer kholo"],
+    ["📶 Wi-Fi Settings", "wifi settings kholo"],
+    ["🔵 Bluetooth", "bluetooth settings kholo"],
+    ["🌦 Weather", "weather batao"],
+    ["📰 Headlines", "news batao"],
+    ["🔥 Roast Mode", "roast mode on"],
+    ["😂 Funny Mode", "funny mode on"],
+    ["🟡 Serious Mode", "serious mode on"],
+    ["💠 Normal Mode", "normal mode on"],
+  ];
+
+  const LAPTOP_COMMANDS = [
+    ["🌐 Open Chrome", "chrome kholo"],
+    ["📝 Open Notepad", "notepad kholo"],
+    ["🧮 Calculator", "calculator kholo"],
+    ["💻 VS Code", "vscode kholo"],
+    ["📂 Downloads", "downloads kholo"],
+    ["📸 Screenshot", "screenshot lo"],
+    ["🔇 Mute Toggle", "volume mute"],
+    ["⏯ Play / Pause", "play pause"],
+    ["🌦 Weather", "weather batao"],
+    ["📰 Headlines", "news batao"],
+    ["🔥 Roast Mode", "roast mode on"],
+    ["😂 Funny Mode", "funny mode on"],
+    ["🟡 Serious Mode", "serious mode on"],
+    ["💠 Normal Mode", "normal mode on"],
+    ["🔒 Lock Screen", "lock laptop"],
+    ["⏻ Shutdown", "shutdown laptop", true],
+  ];
+
+  function renderPalette() {
+    const grid = $("paletteGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    const paired = Boolean(state?.settings?.laptop_paired);
+    let items;
+    if (bridge.isAndroid) {
+      items = (activeTarget === "laptop" && paired) ? LAPTOP_COMMANDS : PHONE_COMMANDS;
+    } else {
+      items = LAPTOP_COMMANDS;
+    }
+    items.forEach(([label, cmd, isDanger]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pal-item" + (isDanger ? " danger" : "");
+      b.textContent = label;
+      b.onclick = () => {
+        sfx.click();
+        closeAllDrawers();
+        sendCommand(cmd, false);
+      };
+      grid.appendChild(b);
+    });
+  }
+
+  function scheduleAlwaysOnRearm(delayMs = 600) {
+    if (alwaysOnRetryTimer) clearTimeout(alwaysOnRetryTimer);
+    if (!alwaysOn) return;
+    alwaysOnRetryTimer = setTimeout(() => {
+      if (alwaysOn && !isListening && !isSpeaking) startListening();
+    }, delayMs);
+  }
 
   const CIRC = 2 * Math.PI * 32; // ~201.06
 
@@ -231,14 +304,18 @@
       }
     }
 
+    const paired = Boolean(s.laptop_paired);
     if (bridge.isAndroid) {
-      const paired = Boolean(s.laptop_paired);
       $("pairStatus").textContent = paired
         ? `Paired with ${s.laptop_host || "Laptop"}`
         : "Not paired — standalone phone mode.";
       $("btnUnpairLaptop").classList.toggle("hidden", !paired);
+      // Hide Laptop switcher cleanly when not paired so mobile & laptop stay separated!
+      $("targetSwitch").classList.toggle("hidden", !paired);
+      if (!paired) activeTarget = "phone";
       if (s.laptop_host && !$("pairHost").value) $("pairHost").value = s.laptop_host;
     }
+    renderPalette();
 
     const devUl = $("devicesList");
     devUl.innerHTML = "";
@@ -377,7 +454,9 @@
     }
 
     const onDone = () => {
-      if (armFollowUp && continuousListen && !isListening && recognition) {
+      if (alwaysOn) {
+        scheduleAlwaysOnRearm(400);
+      } else if (armFollowUp && continuousListen && !isListening && recognition) {
         setTimeout(() => { if (!isSpeaking && !isListening) startListening(); }, 300);
       }
     };
@@ -461,11 +540,13 @@
         toast(`Mic issue (${evt.error}) — typing hamesha ready hai!`, true);
       }
       if (!isSpeaking) setReactorState("idle");
+      if (alwaysOn && evt.error === "no-speech") scheduleAlwaysOnRearm(800);
     };
 
     rec.onend = () => {
       isListening = false;
       if (!isSpeaking) setReactorState("idle");
+      if (alwaysOn && !isSpeaking) scheduleAlwaysOnRearm(700);
     };
     return rec;
   }
@@ -608,6 +689,19 @@
     $("reactorTrigger").addEventListener("click", reactorClick);
     $("btnMic").addEventListener("click", reactorClick);
     $("btnStop").addEventListener("click", stopSpeaking);
+    $("btnAlwaysOn").addEventListener("click", () => {
+      alwaysOn = !alwaysOn;
+      $("btnAlwaysOn").classList.toggle("on", alwaysOn);
+      sfx.click();
+      if (alwaysOn) {
+        toast("Always-On Listening: ON ∞ (sunke kaam ya poochega!)");
+        if (!isListening && !isSpeaking) startListening();
+      } else {
+        if (alwaysOnRetryTimer) clearTimeout(alwaysOnRetryTimer);
+        stopListening();
+        toast("Always-On Listening: OFF");
+      }
+    });
 
     $("btnSend").addEventListener("click", () => sendCommand($("cmdInput").value, false));
     $("cmdInput").addEventListener("keydown", (e) => {
@@ -783,9 +877,9 @@
       }
     });
 
-    // Android-only UI setup: Target Switcher, Pairing, Native Events
+    // Android-only UI setup: Target Switcher (shown ONLY when paired!), Pairing, Native Events
     if (bridge.isAndroid) {
-      $("targetSwitch").classList.remove("hidden");
+      $("targetSwitch").classList.add("hidden");
       $("winLanSection").classList.add("hidden");
       $("androidPairSection").classList.remove("hidden");
       $("btnSyncLaptop").classList.remove("hidden");
@@ -804,6 +898,7 @@
         activeTarget = activeTarget === "phone" ? "laptop" : "phone";
         $("targetSwitch").textContent = activeTarget === "laptop" ? "💻 LAPTOP" : "📱 PHONE";
         $("targetSwitch").classList.toggle("laptop", activeTarget === "laptop");
+        renderPalette();
         toast(`Target switched to ${activeTarget.toUpperCase()}`);
       });
 
@@ -872,11 +967,21 @@
         if (type === "mic_error") {
           isListening = false;
           if (!isSpeaking) setReactorState("idle");
-          if (payload.error) toast(`Mic: ${payload.error}`, true);
+          if (alwaysOn && payload.error === "code_7") {
+            // No match/silence while Always-On -> politely check if user wants anything
+            const ask = `Haan ${state?.persona?.honorific || "Boss"}, kuch karna hai kya?`;
+            setCaption(ask);
+            speakText(ask, false);
+          } else if (payload.error && payload.error !== "code_7" && payload.error !== "code_6") {
+            toast(`Mic: ${payload.error}`, true);
+          }
+          if (alwaysOn && !isSpeaking) scheduleAlwaysOnRearm(1000);
         }
         if (type === "speak_done") {
           stopSpeaking();
-          if (payload.armFollowUp && continuousListen && !isListening) {
+          if (alwaysOn && !isListening) {
+            scheduleAlwaysOnRearm(450);
+          } else if (payload.armFollowUp && continuousListen && !isListening) {
             setTimeout(() => { if (!isSpeaking && !isListening) startListening(); }, 300);
           }
         }

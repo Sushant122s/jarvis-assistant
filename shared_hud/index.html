@@ -152,6 +152,7 @@
     <!-- Bottom Command Dock -->
     <footer class="dock">
       <button type="button" id="btnMic" class="dock-btn mic-btn" title="Speak (Ctrl+Space)">🎤</button>
+      <button type="button" id="btnAlwaysOn" class="dock-btn auto-btn" title="Always-On Voice Toggle">∞</button>
       <button type="button" id="btnStop" class="dock-btn stop-btn hidden" title="Stop Speaking (Esc)">⏹</button>
       <input id="cmdInput" class="dock-input" type="text" placeholder="Type or speak in Hinglish / English..." autocomplete="off" />
       <button type="button" id="btnSend" class="dock-btn send-btn" title="Send">➤</button>
@@ -161,30 +162,13 @@
   <!-- Drawers Backdrop -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
 
-  <!-- Command Palette Drawer -->
+    <!-- Command Palette Drawer (populated dynamically: Mobile vs Laptop features) -->
   <aside id="paletteDrawer" class="drawer hidden" aria-label="Command Palette">
     <div class="drawer-head">
       <h3>COMMAND PALETTE</h3>
       <button type="button" class="icon-btn" data-close-drawer>✕</button>
     </div>
-    <div class="palette-grid">
-      <button class="pal-item" data-cmd="chrome kholo">🌐 Open Chrome</button>
-      <button class="pal-item" data-cmd="notepad kholo">📝 Open Notepad</button>
-      <button class="pal-item" data-cmd="calculator kholo">🧮 Calculator</button>
-      <button class="pal-item" data-cmd="vscode kholo">💻 VS Code</button>
-      <button class="pal-item" data-cmd="downloads kholo">📂 Downloads</button>
-      <button class="pal-item" data-cmd="screenshot lo">📸 Screenshot</button>
-      <button class="pal-item" data-cmd="volume mute">🔇 Mute Toggle</button>
-      <button class="pal-item" data-cmd="play pause">⏯ Play / Pause</button>
-      <button class="pal-item" data-cmd="weather batao">🌦 Weather</button>
-      <button class="pal-item" data-cmd="news batao">📰 Headlines</button>
-      <button class="pal-item" data-cmd="roast mode on">🔥 Roast Mode</button>
-      <button class="pal-item" data-cmd="funny mode on">😂 Funny Mode</button>
-      <button class="pal-item" data-cmd="serious mode on">🟡 Serious Mode</button>
-      <button class="pal-item" data-cmd="normal mode on">💠 Normal Mode</button>
-      <button class="pal-item" data-cmd="lock laptop">🔒 Lock Screen</button>
-      <button class="pal-item danger" data-cmd="shutdown laptop">⏻ Shutdown</button>
-    </div>
+    <div class="palette-grid" id="paletteGrid"></div>
   </aside>
 
   <!-- Memory & Notes Drawer -->

@@ -1,8 +1,12 @@
 package com.jarvis.assistant;
 
 import java.util.Arrays;
+import java.util.Calendar;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,19 +42,18 @@ public final class IntentRouter {
     private static final Set<String> STOP_WORDS = new HashSet<>(Arrays.asList(
             "stop", "chup", "ruko", "bas", "quiet", "silence", "shut up"));
 
-    private static final String[] APPS = {
-            "whatsapp", "youtube", "chrome", "camera", "instagram", "spotify",
-            "calculator", "settings", "clock", "maps", "gmail", "gallery", "telegram"
-    };
-
     private static final Pattern LAPTOP_HINT = Pattern.compile("\\b(laptop|pc|computer|desktop)\\s*(par|pe|mein|on)?\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern SERIOUS_CUE = Pattern.compile("\\b(tension|stress|sad|dukhi|dimaag kharab|dimag kharab|pareshan|thak gaya|thak gayi|exam|urgent)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern ROAST_CUE = Pattern.compile("\\b(roast|aukaat|aukad|bakwas|savage|troll|beizzat)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern FUNNY_CUE = Pattern.compile("\\b(bore|bored|joke|chutkula|hasao|hansao|funny|masti|bakchodi|lol|haha)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SERIOUS_CUE = Pattern.compile("\\b(tension|stress|sad|dukhi|dimaag kharab|dimag kharab|pareshan|thak|depressed|bura lag|akela|lonely|exam|urgent|fail|dar)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ROAST_CUE = Pattern.compile("\\b(roast|aukaat|aukad|bakwas|savage|troll|beizzat|beizzati)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern FUNNY_CUE = Pattern.compile("\\b(bore|bored|joke|chutkula|hasao|hansao|funny|masti|bakchodi|lol|haha|comedy|shayari)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern TIMER_PAT = Pattern.compile("(\\d+)\\s*(sec|second|seconds|min|minute|minutes|hr|hour|hours|ghanta)", Pattern.CASE_INSENSITIVE);
     private static final Pattern ALARM_PAT = Pattern.compile("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern PHONE_NUM = Pattern.compile("(\\+?\\d[\\d\\s-]{5,14})");
     private static final Pattern URL_PAT = Pattern.compile("(https?://\\S+)");
+    private static final Pattern OPEN_APP_PAT = Pattern.compile("^(?:please\\s+|bhai\\s+|yaar\\s+)?(?:open|launch|start)\\s+(.+)$|^(?:please\\s+|bhai\\s+|yaar\\s+)?(.+?)\\s+(?:kholo|khol|chala|chalao|open\\s*karo|open\\s*kar|start\\s*karo)$", Pattern.CASE_INSENSITIVE);
+
+    private static final Random RNG = new Random();
+    private static final Map<String, String> LAST_REPLY = new HashMap<>();
 
     private static JSONObject args(Object... kv) {
         JSONObject o = new JSONObject();
@@ -60,23 +63,240 @@ public final class IntentRouter {
         return o;
     }
 
+    private static String pick(String bucket, String[] opts, String honorific, String name) {
+        String last = LAST_REPLY.get(bucket);
+        String chosen = opts[RNG.nextInt(opts.length)];
+        if (opts.length > 1 && chosen.equals(last)) {
+            for (String o : opts) {
+                if (!o.equals(last)) { chosen = o; break; }
+            }
+        }
+        LAST_REPLY.put(bucket, chosen);
+        return chosen.replace("{h}", honorific).replace("{name}", name);
+    }
+
+    public static String formatTaskReply(String summary, String actionName, String mood, String honorific) {
+        String clean = summary == null || summary.isEmpty() ? "Done." : summary.trim();
+        if ("serious".equals(mood)) return "Done, " + honorific + ". " + clean;
+        if ("funny".equals(mood)) {
+            if ("torch".equals(actionName)) return "Lo " + honorific + ", roshni ka jadoo! " + clean;
+            if ("open_app".equals(actionName)) return "Haazir hai " + honorific + "! " + clean + " Zyada reels mat dekhna!";
+            return "Jadoo ho gaya, " + honorific + "! " + clean;
+        }
+        if ("roast".equals(mood)) {
+            if ("open_app".equals(actionName)) return clean + " — " + honorific + ", ek aur app? Battery aur time dono ro rahe hain!";
+            if ("torch".equals(actionName)) return clean + " — " + honorific + ", andhere mein kya dhoond rahe ho?";
+            if ("system_stats".equals(actionName)) return clean + " — " + honorific + ", phone ko bhi thoda saans lene diya karo!";
+            return clean + " — ho gaya " + honorific + ", ab khush?";
+        }
+        return clean + " (" + honorific + ")";
+    }
+
+    public static String smartChatReply(String text, String mood, String honorific, String name) {
+        String lower = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+        String m = Config.MOOD_COLORS.containsKey(mood) ? mood : "normal";
+
+        // Time / Date
+        if (lower.matches(".*\\b(time|samay|kitne baje|waqt)\\b.*")) {
+            Calendar cal = Calendar.getInstance();
+            int h12 = cal.get(Calendar.HOUR) == 0 ? 12 : cal.get(Calendar.HOUR);
+            int min = cal.get(Calendar.MINUTE);
+            String ap = cal.get(Calendar.AM_PM) == Calendar.PM ? "PM" : "AM";
+            String t = String.format(Locale.ROOT, "%d:%02d %s", h12, min, ap);
+            if ("roast".equals(m)) return "Abhi " + t + " ho rahe hain, " + honorific + " — upar clock bhi bani hai phone mein!";
+            if ("funny".equals(m)) return "Tik-tok report: exact " + t + " baje hain, " + honorific + ". Chai ka time hai!";
+            return "Abhi " + t + " ho rahe hain, " + honorific + ".";
+        }
+
+        // Greetings
+        if (lower.matches("^(hi+|hello+|hey+|hlo+|yo+|namaste|hola|oye|sun na|suno|gm|good morning|good afternoon|good evening|good night).*")) {
+            if (lower.contains("good night") || lower.matches(".*\\bgn\\b.*")) {
+                return pick("gn_" + m, new String[]{
+                        "Good night, {h}! Phone side mein rakho aur full neend lo.",
+                        "Shubh ratri, {h}. Kal naye missions ready milenge!",
+                        "Good night {h}! Overthinking off, charging on."
+                }, honorific, name);
+            }
+            if ("funny".equals(m)) {
+                return pick("gf", new String[]{
+                        "Arre swagat hai {h}! Chai pilao ya sidha mood fresh karoon?",
+                        "Entry toh dekho {h} ki — 999999+ aura detector phatne wala tha!",
+                        "Haan ji {h}! Kaam karne aaye ho ya full masti?"
+                }, honorific, name);
+            }
+            if ("roast".equals(m)) {
+                return pick("gr", new String[]{
+                        "Aakhir yaad aa hi gayi meri, {h}? Bolo kya kaam atak gaya!",
+                        "Hello {h}! Battery aur productivity dono low lag rahi hain aaj.",
+                        "Aa gaye {h}! Chalo dekhte hain aaj kitne kaam pending chhodte ho."
+                }, honorific, name);
+            }
+            if ("serious".equals(m)) {
+                return pick("gs", new String[]{
+                        "Ready, {h}. Seedhe mudde par aate hain.",
+                        "Online hoon, {h}. Kya priority hai abhi?"
+                }, honorific, name);
+            }
+            return pick("gn", new String[]{
+                    "Hey {h}! Bataiye, aaj kya mission hai?",
+                    "Present, {h}! Kaam karwana hai ya chill baat karni hai?",
+                    "Yo {h}! Systems crisp hain. Boliye kya plan hai?"
+            }, honorific, name);
+        }
+
+        // How are you / what doing
+        if (lower.matches(".*\\b(kaise ho|kaisi ho|kya haal|how are you|kya chal raha|kya kar rahi|kya kar rahe)\\b.*")) {
+            if ("roast".equals(m)) return pick("hr", new String[]{
+                    "Main toh badhiya hoon {h}, tum batao aaj kitna procrastinate kiya?",
+                    "Mera status ekdam stable hai {h} — tumhari sleep schedule ki tarah hilta nahi!"
+            }, honorific, name);
+            if ("funny".equals(m)) return pick("hf", new String[]{
+                    "Bina chai-paani ke hi full charged hoon {h}! Tumhara kya haal?",
+                    "VIP life hai {h} — na traffic, na alarm ki tension!"
+            }, honorific, name);
+            if ("serious".equals(m)) return pick("hs", new String[]{
+                    "All systems stable, {h}. Tum kaise feel kar rahe ho?",
+                    "Main bilkul ready hoon, {h}. Koi tension ya kaam ho toh bolo."
+            }, honorific, name);
+            return pick("hn", new String[]{
+                    "Ekdam mast, {h}! Battery chill hai aur vibe top-class. Tum batao?",
+                    "100% solid, {h}. Bas tumhare next command ka wait tha."
+            }, honorific, name);
+        }
+
+        // Identity
+        if (lower.matches(".*\\b(kaun ho|who are you|tumhara naam|your name|kisne banaya)\\b.*")) {
+            return pick("id", new String[]{
+                    "Main {name} hoon, {h} — tumhara personal Iron Man-class AI companion!",
+                    "Naam {name}, kaam full aura aur har mushkil ko easy banana, {h}!"
+            }, honorific, name);
+        }
+
+        // Jokes
+        if (lower.matches(".*\\b(joke|chutkula|hasao|hansao|funny|comedy|sunao)\\b.*")) {
+            return pick("jk", new String[]{
+                    "{h}, Wi-Fi aur dosti mein ek fark hai — Wi-Fi door jaane pe disconnect hota hai, dost udhaar lene ke baad!",
+                    "{h}, teacher ne pucha 'future tense ka example do' — student bola: 'kal se pakka padhunga!'",
+                    "{h}, diet aur alarm dono ek jaise hote hain — roz subah tut jaate hain!",
+                    "{h}, battery 1% par insaan ki speed Olympian se zyada fast ho jaati hai!"
+            }, honorific, name);
+        }
+
+        // Shayari
+        if (lower.matches(".*\\b(shayari|poetry|poem|sher)\\b.*")) {
+            return pick("sh", new String[]{
+                    "Suno {h}: 'Code likho aisa ki duniya yaad rakhe, aura ho aisa ki shaam bhi saaz rakhe!'",
+                    "Ek line {h}: 'Thak kar mat rukna manzil se pehle, asli kahani aakhiri mod par banti hai.'"
+            }, honorific, name);
+        }
+
+        // Roast pool
+        if (ROAST_CUE.matcher(lower).find()) {
+            return pick("rp", new String[]{
+                    "{h}, tumhare phone mein itne screenshots hain jitne logo ke photo albums nahi hote — padhte ek bhi nahi!",
+                    "{h}, tumhara '5 minute mein start karunga' literally duniya ka sabse bada jhooth hai.",
+                    "{h}, battery 15% par jaake tumhein zindagi aur charger dono ki value yaad aati hai!",
+                    "{h}, gym ka plan Monday ko banta hai aur Tuesday tak agla hafta ban jaata hai!",
+                    "{h}, itni confidence ke saath wrong turn lena koi tumse seekhe!",
+                    "{h}, main AI hoon, par tumhari excuses ka logic samajhna mujhse bhi na ho paya!"
+            }, honorific, name);
+        }
+
+        // Emotional / Serious care
+        if (SERIOUS_CUE.matcher(lower).find()) {
+            return pick("sc", new String[]{
+                    "Sunno {h}, gehri saans lo. Sab ek saath solve nahi karna — ek chhota step lete hain, main saath hoon.",
+                    "Tension hona normal hai {h}, par usmein atakna nahi. Batao sabse zyada kya pareshan kar raha hai?",
+                    "Bura waqt sirf ek chapter hai {h}, poori book nahi. Thoda paani piyo aur shaant dimaag se baat karte hain."
+            }, honorific, name);
+        }
+
+        // Compliments / Aura
+        if (lower.matches(".*\\b(love|pyaar|best|awesome|mast|legend|aura|smart|cool|dost|friend|genius|op)\\b.*")) {
+            if ("roast".equals(m)) return pick("cr", new String[]{
+                    "Itni meethi baatein {h}? Pakka koi bada kaam nikalwana hai!",
+                    "Acha ji {h}, tariff se main discount nahi dungi — par taste solid hai!"
+            }, honorific, name);
+            if ("funny".equals(m)) return pick("cf", new String[]{
+                    "Oho {h}, tariff sun ke mere circuits blush kar rahe hain!",
+                    "999999+ aura confirmed, {h}! Doston ko screen dikha do."
+            }, honorific, name);
+            return pick("cn", new String[]{
+                    "Shukriya {h}! Always got your back.",
+                    "Teamwork OP, {h}! Agla mission batao."
+            }, honorific, name);
+        }
+
+        // Thanks / Bye / Short ack
+        if (lower.matches(".*\\b(thanks|thank you|shukriya|dhanyawad|thnx|ty)\\b.*")) {
+            return pick("thx", new String[]{
+                    "Anytime, {h}! Agla mission batao.",
+                    "Mention not, {h} — yeh toh mera roz ka kaam hai."
+            }, honorific, name);
+        }
+        if (lower.matches(".*\\b(bye|tata|alvida|baad mein milte)\\b.*")) {
+            return pick("bye", new String[]{
+                    "Bye {h}! Jab yaad aaye ek awaaz de dena.",
+                    "Take care, {h}! Main standby par hoon."
+            }, honorific, name);
+        }
+        if (lower.split("\\s+").length <= 2 && lower.matches("^(ok+|okay|accha+|achha+|hmm+|haan+|han+|theek|thik|sahi|nice).*")) {
+            return pick("ack", new String[]{
+                    "Bolo {h}, kuch karna hai kya?",
+                    "Haan {h}, aage kya scene hai?",
+                    "Sun rahi hoon {h} — koi kaam ya bas baat karni hai?"
+            }, honorific, name);
+        }
+
+        // Rich mood-matched general conversation (NO repetitive Gemini nagging!)
+        if ("funny".equals(m)) {
+            return pick("genf", new String[]{
+                    "Arre waah {h}, ye baat toh mast thi! Isko meme bana dein?",
+                    "Full plot twist laga {h}! Aage ki kahani sunao.",
+                    "Hahaha vibe 10/10 hai {h}! Aur kya dhamaka chal raha hai?",
+                    "Maza aa gaya sun ke, {h}! Koi kaam bhi karwana hai ya full chill?"
+            }, honorific, name);
+        }
+        if ("roast".equals(m)) {
+            return pick("genr", new String[]{
+                    "Sun liya {h} — baat thodi over-smart thi, par mere samne chalta hai!",
+                    "Bada deep thought aa gaya aaj {h}! Coffee zyada pi li kya?",
+                    "Ye sunke mera processor 2 second sochne laga — smile karoon ya roast!",
+                    "Nice try {h}, par mere aura ko beat karne ke liye aur practice lagega."
+            }, honorific, name);
+        }
+        if ("serious".equals(m)) {
+            return pick("gens", new String[]{
+                    "Samajh gayi, {h}. Iska practical next step batao, main assist karti hoon.",
+                    "Noted, {h}. Koi concrete action chahiye toh seedha bol do.",
+                    "Baat clear hai, {h}. Full focus se sun rahi hoon."
+            }, honorific, name);
+        }
+        return pick("genn", new String[]{
+                "Interesting baat hai, {h}! Kuch karna hai kya, ya aise hi chill baat karein?",
+                "Samajh gayi {h}! Is par aur batao ya agla command do.",
+                "Solid point, {h}. Aage kya plan hai?",
+                "Suna maine, {h}! Kuch kaam karwana hai kya?"
+        }, honorific, name);
+    }
+
     public static Route route(String rawText, String currentMood, String defaultTarget, Persona persona) {
         String text = rawText == null ? "" : rawText.trim();
         String mood = Config.MOOD_COLORS.containsKey(currentMood) ? currentMood : "normal";
         String target = "laptop".equals(defaultTarget) ? "laptop" : "phone";
         String honorific = persona == null ? "Boss" : persona.honorific;
+        String name = persona == null ? "F.R.I.D.A.Y." : persona.assistantName;
 
         if (text.isEmpty()) {
             return new Route(true, "chat", mood, false, target, null, null,
-                    "Boliye " + honorific + ", main ready hoon.", false);
+                    "Haan " + honorific + ", kuch karna hai kya?", false);
         }
 
         String lower = text.toLowerCase(Locale.ROOT).replaceAll("^[\\s.,!?]+|[\\s.,!?]+$", "");
 
         // Explicit laptop auto-routing
-        if (LAPTOP_HINT.matcher(lower).find()) {
-            target = "laptop";
-        }
+        boolean explicitLaptop = LAPTOP_HINT.matcher(lower).find();
+        if (explicitLaptop) target = "laptop";
 
         // Stop speaking
         if (STOP_WORDS.contains(lower)) {
@@ -94,19 +314,19 @@ public final class IntentRouter {
         // Explicit mood switches
         if (lower.matches(".*\\b(roast mode|roast mode on|beizzati mode)\\b.*")) {
             return new Route(false, "task", "roast", true, "phone", "set_mood", args("mood", "roast"),
-                    "Roast mode ON, " + honorific + ". Dil thaam lijiye!", false);
+                    "Roast mode ON, " + honorific + ". Dil thaam lijiye — sach kadwa hone wala hai!", false);
         }
         if (lower.matches(".*\\b(funny mode|majakiya mode|comedy mode|masti mode)\\b.*")) {
             return new Route(false, "task", "funny", true, "phone", "set_mood", args("mood", "funny"),
-                    "Majakiya mode unlocked, " + honorific + "!", false);
+                    "Majakiya mode unlocked, " + honorific + "! Ab full comedy chalegi.", false);
         }
         if (lower.matches(".*\\b(serious mode|serious ho jao|focus mode|calm mode)\\b.*")) {
             return new Route(false, "task", "serious", true, "phone", "set_mood", args("mood", "serious"),
-                    "Serious mode active, " + honorific + ". Full focus.", false);
+                    "Serious mode active, " + honorific + ". Full focus, seedhi baat.", false);
         }
         if (lower.matches(".*\\b(normal mode|default mode|normal ho jao|reset mood)\\b.*")) {
             return new Route(false, "task", "normal", true, "phone", "set_mood", args("mood", "normal"),
-                    "Normal mode active, " + honorific + ".", false);
+                    "Normal mode active, " + honorific + ". Clean, sharp, ready.", false);
         }
 
         // Implicit mood cue
@@ -116,17 +336,39 @@ public final class IntentRouter {
         else if (ROAST_CUE.matcher(lower).find()) { detectedMood = "roast"; cueHit = true; }
         else if (FUNNY_CUE.matcher(lower).find()) { detectedMood = "funny"; cueHit = true; }
 
-        // If explicitly targeted at laptop, forward command straight to Windows Jarvis.exe
-        if ("laptop".equals(target) && !"phone".equals(defaultTarget) || LAPTOP_HINT.matcher(lower).find()) {
+        // Forward to paired Windows Jarvis.exe when explicitly requested or target switched to laptop
+        if ("laptop".equals(target) || explicitLaptop) {
             return new Route(false, cueHit ? "mix" : "task", detectedMood, !detectedMood.equals(mood),
                     "laptop", "remote_laptop_chat", args("text", text), null, false);
         }
 
-        // Phone local task matching
+        // Deep Phone Task matching
         String actName = null;
         JSONObject actArgs = null;
 
-        if (lower.matches(".*\\b(torch|flashlight|flash light)\\b.*")) {
+        // WhatsApp message prefill: "whatsapp par hello likho" / "whatsapp message ..."
+        Matcher waMsg = Pattern.compile("whatsapp\\s*(?:par|pe|mein|message|msg)?\\s*(?:bhejo|likho|send|say)?\\s*[:\\-]?\\s*(.+)", Pattern.CASE_INSENSITIVE).matcher(text);
+        if (lower.contains("whatsapp") && !lower.matches("^(?:open\\s+)?whatsapp(?:\\s+kholo|\\s+khol|\\s+open)?$") && waMsg.find()) {
+            String msg = waMsg.group(1).replaceAll("(?i)\\b(kholo|khol|open|karo|bhejo|send|likho|msg|message|par|pe)\\b", " ").replaceAll("\\s+", " ").trim();
+            if (msg.length() >= 2) {
+                actName = "open_whatsapp";
+                actArgs = args("text", msg);
+            }
+        }
+        // Maps search / directions
+        else if (lower.matches(".*\\b(maps|map|direction|rasta|route|location)\\b.*")) {
+            String place = text.replaceAll("(?i)\\b(google|maps|map|par|pe|mein|ka|ki|dikhao|search|direction|rasta|route|location|kholo|open|karo)\\b", " ").replaceAll("\\s+", " ").trim();
+            actName = "maps_search";
+            actArgs = args("query", place);
+        }
+        // Settings subsections
+        else if (lower.matches(".*\\b(wifi|wi-fi)\\s*(settings|setting|kholo|open|on|off)?\\b.*")) {
+            actName = "open_settings";
+            actArgs = args("section", "wifi");
+        } else if (lower.matches(".*\\b(bluetooth)\\s*(settings|setting|kholo|open|on|off)?\\b.*")) {
+            actName = "open_settings";
+            actArgs = args("section", "bluetooth");
+        } else if (lower.matches(".*\\b(torch|flashlight|flash light)\\b.*")) {
             boolean turnOff = lower.matches(".*\\b(off|band|close)\\b.*");
             actName = "torch";
             actArgs = args("on", !turnOff);
@@ -151,8 +393,7 @@ public final class IntentRouter {
             actArgs = args("seconds", secs, "label", "Jarvis Timer");
         } else if (lower.contains("alarm")) {
             Matcher m = ALARM_PAT.matcher(lower);
-            int hour = 7;
-            int min = 0;
+            int hour = 7, min = 0;
             if (m.find()) {
                 hour = Integer.parseInt(m.group(1));
                 min = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
@@ -171,38 +412,46 @@ public final class IntentRouter {
         } else if (lower.matches(".*\\b(news|khabar|headlines)\\b.*")) {
             actName = "get_news";
             actArgs = args();
+        } else if (lower.matches(".*\\b(sms|text message)\\b.*")) {
+            Matcher m = PHONE_NUM.matcher(text);
+            String num = m.find() ? m.group(1).replaceAll("[\\s-]", "") : "";
+            actName = "open_sms";
+            actArgs = args("number", num, "body", "");
         } else if (lower.matches(".*\\b(call|dial|phone lagao)\\b.*")) {
             Matcher m = PHONE_NUM.matcher(text);
             if (m.find()) {
-                String num = m.group(1).replaceAll("[\\s-]", "");
                 actName = "make_call";
-                actArgs = args("number", num);
+                actArgs = args("number", m.group(1).replaceAll("[\\s-]", ""));
             } else {
                 actName = "dial_number";
                 actArgs = args("number", "");
             }
         } else if (lower.matches(".*\\b(gaana|song|music)\\b.*\\b(baja|chala|play|laga)\\b.*")) {
+            String q = text.replaceAll("(?i)\\b(yaar|bhai|please|ek|mast|koi|gaana|song|music|baja|chala|play|laga|de|do|dimaag|kharab|hai|aur)\\b", " ").replaceAll("\\s+", " ").trim();
             actName = "web_search";
-            actArgs = args("engine", "youtube", "query", "trending hindi songs");
-        } else if (lower.matches(".*\\b(youtube|google)\\b.*\\b(search|chala|kholo|play)\\b.*")) {
+            actArgs = args("engine", "youtube", "query", q.isEmpty() ? "trending hindi songs" : q);
+        } else if (lower.matches(".*\\b(youtube|google)\\b.*\\b(search|chala|kholo|play)\\b.*") && !lower.matches("^(?:open\\s+)?(youtube|google)(?:\\s+kholo|\\s+open)?$")) {
             String eng = lower.contains("youtube") ? "youtube" : "google";
             String q = text.replaceAll("(?i)\\b(youtube|google|par|pe|search|chala|chalao|kholo|play|karo|kar)\\b", " ")
                     .replaceAll("\\s+", " ").trim();
             actName = "web_search";
             actArgs = args("engine", eng, "query", q.isEmpty() ? "music" : q);
-        } else if (lower.matches(".*\\b(open|kholo|khol|launch|start)\\b.*")) {
-            for (String app : APPS) {
-                if (lower.contains(app)) {
-                    actName = "open_app";
-                    actArgs = args("app", app);
-                    break;
-                }
-            }
         } else {
             Matcher um = URL_PAT.matcher(text);
             if (um.find()) {
                 actName = "open_url";
                 actArgs = args("url", um.group(1));
+            } else {
+                // Dynamic ANY installed app open ("swiggy kholo", "open bgmi", "phonepe kholo", etc.)
+                Matcher om = OPEN_APP_PAT.matcher(text.trim());
+                if (om.find()) {
+                    String candidate = (om.group(1) != null ? om.group(1) : om.group(2)).trim();
+                    candidate = candidate.replaceAll("(?i)\\b(app|mera|meri|please|bro|bhai|yaar|ko)\\b", "").replaceAll("\\s+", " ").trim();
+                    if (candidate.length() >= 2 && candidate.length() <= 35) {
+                        actName = "open_app";
+                        actArgs = args("app", candidate);
+                    }
+                }
             }
         }
 
@@ -214,21 +463,7 @@ public final class IntentRouter {
                     "phone", actName, actArgs, prefix, false);
         }
 
-        String offlineReply;
-        switch (detectedMood) {
-            case "funny":
-                offlineReply = honorific + ", offline mode mein bhi full comedy vibe ready hai! Settings mein free Gemini key daaloge toh aur mazza aayega.";
-                break;
-            case "roast":
-                offlineReply = honorific + ", roast chahiye toh pehle Gemini key setup karo — itni aalas sahi nahi!";
-                break;
-            case "serious":
-                offlineReply = "Main yahin hoon, " + honorific + ". Offline phone commands aur notes sab active hain.";
-                break;
-            default:
-                offlineReply = "Online hoon, " + honorific + ". Phone controls ready hain; smart AI chat ke liye Settings mein free Gemini key add kar do.";
-                break;
-        }
-        return new Route(false, "chat", detectedMood, !detectedMood.equals(mood), "phone", null, null, offlineReply, true);
+        String chatReply = smartChatReply(text, detectedMood, honorific, name);
+        return new Route(false, "chat", detectedMood, !detectedMood.equals(mood), "phone", null, null, chatReply, true);
     }
 }

@@ -6,8 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class Config {
-    public static final String APP_VERSION = "0.3.0";
-    public static final String OTA_REPO = ""; // Set to "<owner>/<repo>" when published on GitHub.
+    public static final String APP_VERSION = "0.4.0";
+    public static final String OTA_REPO = "Sushant122s/jarvis-assistant";
 
     private static final String PREFS_NAME = "jarvis_prefs";
 

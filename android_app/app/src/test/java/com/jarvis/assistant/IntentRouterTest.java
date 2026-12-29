@@ -49,6 +49,31 @@ public class IntentRouterTest {
     }
 
     @Test
+    public void dynamicAppOpenAndDeepInAppActions() {
+        IntentRouter.Route swiggy = IntentRouter.route("swiggy kholo", "normal", "phone", boy);
+        assertEquals("open_app", swiggy.actionName);
+        assertEquals("swiggy", swiggy.actionArgs.optString("app").toLowerCase());
+
+        IntentRouter.Route wa = IntentRouter.route("whatsapp par hello bhai bhejo", "normal", "phone", boy);
+        assertEquals("open_whatsapp", wa.actionName);
+        assertTrue(wa.actionArgs.optString("text").toLowerCase().contains("hello"));
+
+        IntentRouter.Route maps = IntentRouter.route("maps par taj mahal dikhao", "normal", "phone", boy);
+        assertEquals("maps_search", maps.actionName);
+        assertTrue(maps.actionArgs.optString("query").toLowerCase().contains("taj mahal"));
+    }
+
+    @Test
+    public void chatEngineNeverNagsAboutGeminiAndSupportsMoods() {
+        IntentRouter.Route hi = IntentRouter.route("hello", "funny", "phone", boy);
+        assertFalse(hi.localReply.toLowerCase().contains("gemini"));
+
+        IntentRouter.Route roast = IntentRouter.route("mujhe roast kar", "normal", "phone", boy);
+        assertEquals("roast", roast.mood);
+        assertFalse(roast.localReply.toLowerCase().contains("gemini"));
+    }
+
+    @Test
     public void callRoutesToConfirmGatedMakeCall() {
         IntentRouter.Route r = IntentRouter.route("call 9876543210", "normal", "phone", boy);
         assertEquals("make_call", r.actionName);

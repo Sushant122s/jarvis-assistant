@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "0.3.0"
-OTA_REPO: str = ""  # Set to "<owner>/<repo>" after publishing public GitHub repo.
+APP_VERSION: str = "0.4.0"
+OTA_REPO: str = "Sushant122s/jarvis-assistant"
 
 MOODS: dict[str, dict[str, str]] = {
     "normal": {

@@ -392,6 +392,11 @@ html[data-mood="roast"] .brand-name {
   background: var(--accent); color: #020812;
   animation: micPulse 0.9s ease-in-out infinite;
 }
+.auto-btn { font-size: 17px; font-weight: 800; opacity: 0.72; }
+.auto-btn.on {
+  opacity: 1; background: var(--accent-soft); color: var(--accent);
+  border-color: var(--accent); box-shadow: 0 0 16px var(--accent-glow);
+}
 @keyframes micPulse { 0%,100% { box-shadow: 0 0 12px var(--accent-glow); } 50% { box-shadow: 0 0 32px var(--accent-glow); } }
 .stop-btn { border-color: rgba(255,69,96,0.7); background: rgba(255,69,96,0.2); }
 .send-btn { background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #020812; font-weight: 800; }
@@ -523,16 +528,26 @@ html[data-mood="roast"] .brand-name {
 
 /* Mobile / Phase 2 Android Responsive Layout */
 @media (max-width: 720px) {
-  .hud-shell { padding: 10px 10px 10px; gap: 8px; }
-  .stage { grid-template-columns: 1fr; gap: 6px; }
-  .telemetry-col { flex-direction: row; justify-content: center; gap: 10px; }
-  .telemetry-col.right { display: none; }
-  .gauge-card { width: 82px; padding: 6px; }
-  .gauge-ring { width: 52px; height: 52px; }
+  .hud-shell { padding: 10px 10px 10px; gap: 7px; }
+  .topbar {
+    flex-wrap: wrap; padding: 8px 10px; gap: 6px 8px;
+  }
+  .brand { flex: 1 1 auto; }
+  .top-meta {
+    width: 100%; justify-content: space-between; gap: 6px; flex-wrap: nowrap;
+  }
+  .top-meta .icon-btn { width: 32px; height: 32px; font-size: 14px; }
+  .meta-chip { font-size: 11px; padding: 3px 6px; }
+  .stage { grid-template-columns: 1fr; gap: 4px; }
+  .telemetry-col { flex-direction: row; justify-content: center; gap: 12px; }
+  .telemetry-col.left { display: none; }
+  .gauge-card { width: 88px; padding: 6px; }
+  .gauge-ring { width: 54px; height: 54px; }
   .gauge-ring span { font-size: 11px; }
   .reactor-wrap { width: min(230px, 34vh, 66vw); height: min(230px, 34vh, 66vw); }
   .brand-name { font-size: 14px; letter-spacing: 0.14em; }
-  .feed-wrap { max-height: 84px; }
+  .feed-wrap { max-height: 88px; }
+  .dock-btn { width: 40px; height: 40px; font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

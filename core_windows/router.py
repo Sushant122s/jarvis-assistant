@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from core_windows.chat_engine import smart_chat_reply
+
 _STOP_WORDS = {"stop", "chup", "ruko", "bas", "quiet", "silence", "shut up", "band karo bolna"}
 
 _MOOD_EXPLICIT = [
@@ -54,14 +56,8 @@ def _mood_ack_prefix(mood: str, honorific: str) -> str:
     return ""
 
 
-def _offline_chat_reply(mood: str, honorific: str, name: str) -> str:
-    bank = {
-        "normal": f"Main online hoon, {honorific}. Smart AI key abhi offline/missing hai, par local commands sab ready hain.",
-        "funny": f"{honorific}, abhi offline mode mein hoon — bina internet ke bhi {name} ka swagger full hai! Free Gemini key daaloge toh full comedy khulegi.",
-        "roast": f"{honorific}, bina AI key ke bhi itna kaam kar deti hoon — thoda setup aap bhi complete kar lo, Gemini key daal do settings mein!",
-        "serious": f"Main yahin hoon, {honorific}. Abhi AI key configured nahi hai ya network offline hai; local actions aur notes turant kaam karenge.",
-    }
-    return bank.get(mood, bank["normal"])
+def _offline_chat_reply(mood: str, honorific: str, name: str, text: str = "") -> str:
+    return smart_chat_reply(text, mood, honorific, name)
 
 
 def format_task_reply(
@@ -319,6 +315,6 @@ def route_input(
         "mood": detected_mood,
         "mood_changed": detected_mood != mood,
         "action": None,
-        "local_reply": _offline_chat_reply(detected_mood, honorific, name),
+        "local_reply": _offline_chat_reply(detected_mood, honorific, name, raw),
         "needs_llm": True,
     }

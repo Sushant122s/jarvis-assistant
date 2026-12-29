@@ -9,8 +9,8 @@ from core_windows import config
 
 class TestConfig(unittest.TestCase):
     def test_constants_and_mood_colors(self):
-        self.assertEqual(config.APP_VERSION, "0.3.0")
-        self.assertEqual(config.OTA_REPO, "")
+        self.assertEqual(config.APP_VERSION, "0.4.0")
+        self.assertEqual(config.OTA_REPO, "Sushant122s/jarvis-assistant")
         self.assertEqual(config.MOODS["normal"]["color"], "#00E5FF")
         self.assertEqual(config.MOODS["funny"]["color"], "#B388FF")
         self.assertEqual(config.MOODS["roast"]["color"], "#FF3D00")
