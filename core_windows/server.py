@@ -366,6 +366,9 @@ class _JarvisHandler(BaseHTTPRequestHandler):
         if path.startswith("/hud/"):
             self._serve_hud_file(path[5:])
             return
+        if path.startswith("/css/") or path.startswith("/js/"):
+            self._serve_hud_file(path.lstrip("/"))
+            return
 
         if path == "/api/health":
             p = self.server.active_persona()

@@ -1,0 +1,82 @@
+package com.jarvis.assistant;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class Config {
+    public static final String APP_VERSION = "0.2.0";
+    public static final String OTA_REPO = ""; // Set to "<owner>/<repo>" when published on GitHub.
+
+    private static final String PREFS_NAME = "jarvis_prefs";
+
+    public static final Map<String, String> MOOD_COLORS = new HashMap<>();
+    static {
+        MOOD_COLORS.put("normal", "#00E5FF");
+        MOOD_COLORS.put("funny", "#B388FF");
+        MOOD_COLORS.put("roast", "#FF3D00");
+        MOOD_COLORS.put("serious", "#FFD54F");
+    }
+
+    private final SharedPreferences prefs;
+
+    public Config(Context ctx) {
+        this.prefs = ctx.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public boolean isOnboarded() { return prefs.getBoolean("onboarded", false); }
+    public void setOnboarded(boolean v) { prefs.edit().putBoolean("onboarded", v).apply(); }
+
+    public String getUserGender() {
+        String g = prefs.getString("user_gender", "boy");
+        return "girl".equals(g) ? "girl" : "boy";
+    }
+    public void setUserGender(String g) {
+        prefs.edit().putString("user_gender", "girl".equalsIgnoreCase(g) ? "girl" : "boy").apply();
+    }
+
+    public String getUserName() { return prefs.getString("user_name", ""); }
+    public void setUserName(String n) { prefs.edit().putString("user_name", n == null ? "" : n.trim()).apply(); }
+
+    public String getCustomAssistantName() { return prefs.getString("custom_assistant_name", ""); }
+    public void setCustomAssistantName(String n) {
+        prefs.edit().putString("custom_assistant_name", n == null ? "" : n.trim()).apply();
+    }
+
+    public String getMood() {
+        String m = prefs.getString("mood", "normal");
+        return MOOD_COLORS.containsKey(m) ? m : "normal";
+    }
+    public void setMood(String m) {
+        String valid = MOOD_COLORS.containsKey(m) ? m : "normal";
+        prefs.edit().putString("mood", valid).apply();
+    }
+
+    public String getCity() { return prefs.getString("city", "Delhi"); }
+    public void setCity(String c) {
+        prefs.edit().putString("city", (c == null || c.trim().isEmpty()) ? "Delhi" : c.trim()).apply();
+    }
+
+    public boolean isSfxEnabled() { return prefs.getBoolean("sfx_enabled", true); }
+    public void setSfxEnabled(boolean v) { prefs.edit().putBoolean("sfx_enabled", v).apply(); }
+
+    public float getSfxVolume() { return prefs.getFloat("sfx_volume", 0.65f); }
+    public void setSfxVolume(float v) {
+        prefs.edit().putFloat("sfx_volume", Math.max(0f, Math.min(1f, v))).apply();
+    }
+
+    public boolean isTtsEnabled() { return prefs.getBoolean("tts_enabled", true); }
+    public void setTtsEnabled(boolean v) { prefs.edit().putBoolean("tts_enabled", v).apply(); }
+
+    public boolean isContinuousListen() { return prefs.getBoolean("continuous_listen", true); }
+    public void setContinuousListen(boolean v) { prefs.edit().putBoolean("continuous_listen", v).apply(); }
+
+    public String getOtaRepo() { return prefs.getString("ota_repo", OTA_REPO); }
+    public void setOtaRepo(String r) { prefs.edit().putString("ota_repo", r == null ? "" : r.trim()).apply(); }
+
+    public String getLaptopHost() { return prefs.getString("laptop_host", ""); }
+    public void setLaptopHost(String h) { prefs.edit().putString("laptop_host", h == null ? "" : h.trim()).apply(); }
+
+    public String getGeminiModel() { return prefs.getString("gemini_model", "gemini-2.5-flash"); }
+}

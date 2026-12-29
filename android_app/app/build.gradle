@@ -1,0 +1,75 @@
+plugins {
+    id("com.android.application")
+}
+
+// Load optional permanent local release signing properties (git-ignored)
+def ksPropsFile = rootProject.file("keystore.properties")
+def ksProps = new Properties()
+if (ksPropsFile.exists()) {
+    ksPropsFile.withInputStream { ksProps.load(it) }
+}
+
+android {
+    namespace = "com.jarvis.assistant"
+    compileSdk = 34
+    buildToolsVersion = "34.0.0"
+
+    defaultConfig {
+        applicationId = "com.jarvis.assistant"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    signingConfigs {
+        if (ksPropsFile.exists() && ksProps["storeFile"]) {
+            release {
+                storeFile = rootProject.file(ksProps["storeFile"])
+                storePassword = ksProps["storePassword"]
+                keyAlias = ksProps["keyAlias"]
+                keyPassword = ksProps["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            shrinkResources = false
+            if (ksPropsFile.exists() && ksProps["storeFile"]) {
+                signingConfig = signingConfigs.release
+            }
+        }
+        debug {
+            applicationIdSuffix = ""
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError = false
+        warningsAsErrors = false
+        checkReleaseBuilds = false
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+// Automatically sync shared_hud/ into Android assets before builds (single source of truth!)
+tasks.register("syncSharedHud", Copy) {
+    from(rootProject.file("../shared_hud"))
+    into(file("src/main/assets/hud"))
+}
+preBuild.dependsOn("syncSharedHud")
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}

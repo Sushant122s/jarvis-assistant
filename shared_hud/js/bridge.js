@@ -1,6 +1,42 @@
-/* Unified Transport Bridge (Windows HTTP API now, AndroidBridge hook ready for Phase 2) */
+/* Unified Transport Bridge (Windows HTTP API + Android WebView NativeBridge) */
 (function () {
-  const isAndroid = Boolean(window.AndroidBridge);
+  const isAndroid = Boolean(window.AndroidBridge && typeof window.AndroidBridge.invoke === "function");
+  const pending = new Map();
+  let seq = 1;
+
+  // Callback invoked from Android MainActivity Java code
+  window.__jarvisResolve = function (reqId, jsonStr) {
+    const entry = pending.get(reqId);
+    if (!entry) return;
+    pending.delete(reqId);
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (parsed && parsed.__error) entry.reject(new Error(parsed.__error));
+      else entry.resolve(parsed);
+    } catch (e) {
+      entry.reject(new Error("Invalid bridge response"));
+    }
+  };
+
+  // Native Android event hook (speech recognition transcripts, speaking state, alarms)
+  window.__jarvisEvent = function (type, payloadJson) {
+    let payload = {};
+    try { payload = payloadJson ? JSON.parse(payloadJson) : {}; } catch (_) {}
+    window.dispatchEvent(new CustomEvent("jarvis:native", { detail: { type, payload } }));
+  };
+
+  function nativeCall(method, params = {}) {
+    return new Promise((resolve, reject) => {
+      const id = String(seq++);
+      pending.set(id, { resolve, reject });
+      try {
+        window.AndroidBridge.invoke(id, method, JSON.stringify(params || {}));
+      } catch (err) {
+        pending.delete(id);
+        reject(err);
+      }
+    });
+  }
 
   async function req(method, path, body) {
     const opts = { method, headers: { "Content-Type": "application/json" } };
@@ -19,26 +55,57 @@
 
   window.JarvisBridge = {
     isAndroid,
-    getState: () => req("GET", "/api/state"),
-    getTimers: () => req("GET", "/api/timers"),
-    chat: (text) => req("POST", "/api/chat", { text }),
-    action: (name, args = {}, confirmed = false) => req("POST", "/api/action", { name, args, confirmed }),
-    onboarding: (user_gender, user_name) => req("POST", "/api/onboarding", { user_gender, user_name }),
-    switchPersona: (user_gender) => req("POST", "/api/persona/switch", { user_gender }),
-    setMood: (mood) => req("POST", "/api/mood", { mood }),
-    saveSettings: (patch) => req("POST", "/api/settings", patch),
-    addNote: (text) => req("POST", "/api/memory/note", { text }),
-    delNote: (id) => req("DELETE", `/api/memory/note/${id}`),
-    addTodo: (text) => req("POST", "/api/memory/todo", { text }),
-    toggleTodo: (id) => req("POST", "/api/memory/todo/toggle", { id }),
-    delTodo: (id) => req("DELETE", `/api/memory/todo/${id}`),
-    delFact: (id) => req("DELETE", `/api/memory/fact/${id}`),
-    exportMemory: () => req("POST", "/api/memory/export", {}),
-    wipeMemory: (confirmed) => req("POST", "/api/memory/wipe", { confirmed }),
-    revokeDevice: (id) => req("DELETE", `/api/devices/${id}`),
-    checkOta: () => req("GET", "/api/ota/check"),
+    getState: () => (isAndroid ? nativeCall("getState") : req("GET", "/api/state")),
+    getTimers: () => (isAndroid ? nativeCall("getTimers") : req("GET", "/api/timers")),
+    chat: (text, target = "phone") =>
+      isAndroid ? nativeCall("chat", { text, target }) : req("POST", "/api/chat", { text }),
+    action: (name, args = {}, confirmed = false, target = "phone") =>
+      isAndroid
+        ? nativeCall("action", { name, args, confirmed, target })
+        : req("POST", "/api/action", { name, args, confirmed }),
+    onboarding: (user_gender, user_name) =>
+      isAndroid
+        ? nativeCall("onboarding", { user_gender, user_name })
+        : req("POST", "/api/onboarding", { user_gender, user_name }),
+    switchPersona: (user_gender) =>
+      isAndroid
+        ? nativeCall("switchPersona", { user_gender })
+        : req("POST", "/api/persona/switch", { user_gender }),
+    setMood: (mood) =>
+      isAndroid ? nativeCall("setMood", { mood }) : req("POST", "/api/mood", { mood }),
+    saveSettings: (patch) =>
+      isAndroid ? nativeCall("saveSettings", patch) : req("POST", "/api/settings", patch),
+    addNote: (text) =>
+      isAndroid ? nativeCall("addNote", { text }) : req("POST", "/api/memory/note", { text }),
+    delNote: (id) =>
+      isAndroid ? nativeCall("delNote", { id }) : req("DELETE", `/api/memory/note/${id}`),
+    addTodo: (text) =>
+      isAndroid ? nativeCall("addTodo", { text }) : req("POST", "/api/memory/todo", { text }),
+    toggleTodo: (id) =>
+      isAndroid ? nativeCall("toggleTodo", { id }) : req("POST", "/api/memory/todo/toggle", { id }),
+    delTodo: (id) =>
+      isAndroid ? nativeCall("delTodo", { id }) : req("DELETE", `/api/memory/todo/${id}`),
+    delFact: (id) =>
+      isAndroid ? nativeCall("delFact", { id }) : req("DELETE", `/api/memory/fact/${id}`),
+    exportMemory: () =>
+      isAndroid ? nativeCall("exportMemory") : req("POST", "/api/memory/export", {}),
+    wipeMemory: (confirmed) =>
+      isAndroid ? nativeCall("wipeMemory", { confirmed }) : req("POST", "/api/memory/wipe", { confirmed }),
+    revokeDevice: (id) => (isAndroid ? Promise.resolve({ ok: true }) : req("DELETE", `/api/devices/${id}`)),
+    checkOta: () => (isAndroid ? nativeCall("checkOta") : req("GET", "/api/ota/check")),
+    applyOta: (url, sha256) => (isAndroid ? nativeCall("applyOta", { url, sha256 }) : Promise.resolve({ ok: false })),
+
+    // Android-only native helpers
+    pairLaptop: (host, pin) => (isAndroid ? nativeCall("pairLaptop", { host, pin }) : Promise.resolve({ ok: false })),
+    unpairLaptop: () => (isAndroid ? nativeCall("unpairLaptop") : Promise.resolve({ ok: true })),
+    startNativeMic: () => (isAndroid ? nativeCall("startMic") : Promise.resolve({ ok: false })),
+    stopNativeMic: () => (isAndroid ? nativeCall("stopMic") : Promise.resolve({ ok: false })),
+    speakNative: (text, armFollowUp) =>
+      isAndroid ? nativeCall("speak", { text, armFollowUp }) : Promise.resolve({ ok: false }),
+    stopNativeSpeak: () => (isAndroid ? nativeCall("stopSpeak") : Promise.resolve({ ok: true })),
 
     async fetchTTSAudio(text) {
+      if (isAndroid) return { ok: false, engine: "native" };
       try {
         const res = await fetch("/api/tts", {
           method: "POST",

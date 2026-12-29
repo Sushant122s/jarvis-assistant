@@ -4,6 +4,7 @@
 config.json
 local.properties
 secrets.properties
+keystore.properties
 *.jks
 *.keystore
 *.p12

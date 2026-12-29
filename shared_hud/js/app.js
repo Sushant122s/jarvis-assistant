@@ -17,6 +17,8 @@
   let continuousListen = true;
   let onboardGender = "boy";
   let bootDone = false;
+  let activeTarget = "phone"; // Android only: "phone" | "laptop"
+  let pendingOta = null;
 
   const CIRC = 2 * Math.PI * 32; // ~201.06
 
@@ -214,6 +216,15 @@
       ? `LAN URL: http://${s.lan_ip}:${s.lan_port} (${s.lan_pin_set ? "PIN set" : "Set 6-digit PIN!"})`
       : "LAN URL: Disabled (localhost only)";
 
+    if (bridge.isAndroid) {
+      const paired = Boolean(s.laptop_paired);
+      $("pairStatus").textContent = paired
+        ? `Paired with ${s.laptop_host || "Laptop"}`
+        : "Not paired — standalone phone mode.";
+      $("btnUnpairLaptop").classList.toggle("hidden", !paired);
+      if (s.laptop_host && !$("pairHost").value) $("pairHost").value = s.laptop_host;
+    }
+
     const devUl = $("devicesList");
     devUl.innerHTML = "";
     (st.devices || []).forEach((d) => {
@@ -273,12 +284,15 @@
     }
   }
 
-  // --- Voice Output (edge-tts neural primary + Web Speech API fallback) ---
+  // --- Voice Output (edge-tts neural primary + Android native / Web Speech API fallback) ---
   function stopSpeaking() {
     isSpeaking = false;
     if (energyRaf) {
       cancelAnimationFrame(energyRaf);
       energyRaf = null;
+    }
+    if (bridge.isAndroid) {
+      bridge.stopNativeSpeak();
     }
     if (activeAudio) {
       try {
@@ -333,6 +347,19 @@
     stopSpeaking();
     isSpeaking = true;
     setReactorState("speaking");
+
+    if (bridge.isAndroid) {
+      const anim = () => {
+        if (!isSpeaking) return;
+        reactor?.setEnergy(0.45 + Math.random() * 0.4);
+        energyRaf = requestAnimationFrame(anim);
+      };
+      anim();
+      bridge.speakNative(text, armFollowUp && continuousListen).catch(() => {
+        stopSpeaking();
+      });
+      return;
+    }
 
     const onDone = () => {
       if (armFollowUp && continuousListen && !isListening && recognition) {
@@ -430,6 +457,17 @@
 
   function startListening() {
     if (isSpeaking) stopSpeaking();
+    if (bridge.isAndroid) {
+      isListening = true;
+      setReactorState("listening");
+      sfx.micOn();
+      bridge.startNativeMic().catch((err) => {
+        isListening = false;
+        setReactorState("idle");
+        toast(`Mic error: ${err.message}`, true);
+      });
+      return;
+    }
     if (!recognition) recognition = initSpeechRec();
     if (!recognition) {
       toast("Browser mic unavailable — type ya quick buttons use karo.", true);
@@ -441,6 +479,13 @@
   }
 
   function stopListening() {
+    if (bridge.isAndroid) {
+      bridge.stopNativeMic();
+      sfx.micOff();
+      isListening = false;
+      if (!isSpeaking) setReactorState("idle");
+      return;
+    }
     if (recognition && isListening) {
       try { recognition.stop(); } catch (_) {}
       sfx.micOff();
@@ -459,7 +504,7 @@
     reactor?.pulse();
 
     try {
-      const res = await bridge.chat(clean);
+      const res = await bridge.chat(clean, activeTarget);
       const prevMood = state?.persona?.mood;
       if (res.persona) applyPersona(res.persona);
       if (prevMood && res.persona?.mood && prevMood !== res.persona.mood) {
@@ -690,8 +735,12 @@
     $("btnCheckOta").addEventListener("click", async () => {
       const res = await bridge.checkOta();
       if (res.status === "update_available") {
+        pendingOta = res;
         $("otaText").textContent = `Update v${res.latest_version} available: ${res.changelog}`;
         $("otaBanner").classList.remove("hidden");
+        if (bridge.isAndroid && res.download_url) {
+          toast("Tap OTA banner to download & install APK!");
+        }
       } else if (res.status === "dev_mode") {
         toast("Dev Mode — GitHub OTA repo publish hone ke baad activate hoga.");
       } else if (res.status === "up_to_date") {
@@ -701,6 +750,107 @@
       }
     });
     $("otaDismiss").addEventListener("click", () => $("otaBanner").classList.add("hidden"));
+    $("otaText").addEventListener("click", async () => {
+      if (bridge.isAndroid && pendingOta?.download_url && pendingOta?.sha256) {
+        toast("Downloading & verifying update...");
+        try {
+          const r = await bridge.applyOta(pendingOta.download_url, pendingOta.sha256);
+          if (r.ok) toast("Installer opened!");
+          else toast(r.error || "Update failed", true);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+    });
+
+    // Android-only UI setup: Target Switcher, Pairing, Native Events
+    if (bridge.isAndroid) {
+      $("targetSwitch").classList.remove("hidden");
+      $("winLanSection").classList.add("hidden");
+      $("androidPairSection").classList.remove("hidden");
+      $("targetSwitch").addEventListener("click", () => {
+        sfx.click();
+        activeTarget = activeTarget === "phone" ? "laptop" : "phone";
+        $("targetSwitch").textContent = activeTarget === "laptop" ? "💻 LAPTOP" : "📱 PHONE";
+        $("targetSwitch").classList.toggle("laptop", activeTarget === "laptop");
+        toast(`Target switched to ${activeTarget.toUpperCase()}`);
+      });
+
+      const qBar = $("quickBar");
+      const phoneChips = [
+        ["Torch", "torch on"],
+        ["WhatsApp", "whatsapp kholo"],
+        ["YouTube", "youtube kholo"],
+        ["Camera", "camera kholo"],
+        ["Alarm", "alarm 7 am lagao"],
+        ["Vol +", "volume badhao"],
+        ["Weather", "weather batao"],
+        ["Stats", "battery batao"],
+      ];
+      qBar.innerHTML = "";
+      phoneChips.forEach(([label, cmd]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip-btn";
+        b.textContent = label;
+        b.onclick = () => { sfx.click(); sendCommand(cmd, false); };
+        qBar.appendChild(b);
+      });
+
+      $("btnPairLaptop").addEventListener("click", async () => {
+        const host = $("pairHost").value.trim();
+        const pin = $("pairPin").value.trim();
+        if (!host || pin.length !== 6) {
+          toast("Enter IP:port and 6-digit PIN!", true);
+          return;
+        }
+        try {
+          const r = await bridge.pairLaptop(host, pin);
+          if (r.ok) {
+            $("pairPin").value = "";
+            sfx.done();
+            toast("Laptop paired! Switch to 💻 LAPTOP anytime.");
+            refreshState();
+          } else {
+            sfx.error();
+            toast(r.error || "Pairing failed", true);
+          }
+        } catch (err) {
+          sfx.error();
+          toast(err.message, true);
+        }
+      });
+
+      $("btnUnpairLaptop").addEventListener("click", async () => {
+        await bridge.unpairLaptop();
+        activeTarget = "phone";
+        $("targetSwitch").textContent = "📱 PHONE";
+        $("targetSwitch").classList.remove("laptop");
+        toast("Laptop unpaired.");
+        refreshState();
+      });
+
+      window.addEventListener("jarvis:native", (e) => {
+        const { type, payload } = e.detail || {};
+        if (type === "mic_partial" && payload.text) setCaption(payload.text);
+        if (type === "mic_final" && payload.text) {
+          isListening = false;
+          $("cmdInput").value = payload.text;
+          sendCommand(payload.text, true);
+        }
+        if (type === "mic_error") {
+          isListening = false;
+          if (!isSpeaking) setReactorState("idle");
+          if (payload.error) toast(`Mic: ${payload.error}`, true);
+        }
+        if (type === "speak_done") {
+          stopSpeaking();
+          if (payload.armFollowUp && continuousListen && !isListening) {
+            setTimeout(() => { if (!isSpeaking && !isListening) startListening(); }, 300);
+          }
+        }
+      });
+    }
 
     // Confirm modal (explicit tap ONLY)
     $("confirmCancel").addEventListener("click", () => {
@@ -715,7 +865,7 @@
       try {
         const res = act.name === "memory_wipe"
           ? await bridge.wipeMemory(true)
-          : await bridge.action(act.name, act.args || {}, true);
+          : await bridge.action(act.name, act.args || {}, true, activeTarget);
         sfx.done();
         toast(res.summary || "Action executed.");
         refreshState();

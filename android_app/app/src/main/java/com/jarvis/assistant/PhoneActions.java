@@ -1,0 +1,361 @@
+package com.jarvis.assistant;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Environment;
+import android.os.StatFs;
+import android.provider.AlarmClock;
+import android.provider.Settings;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+public final class PhoneActions {
+    public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
+            "torch", "open_app", "volume_change", "volume_mute", "system_stats",
+            "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
+            "add_note", "list_notes", "add_todo", "list_todos",
+            "web_search", "open_url", "get_weather", "get_news", "open_settings",
+            "switch_persona", "set_mood", "stop_speaking", "memory_wipe"
+    ));
+
+    private static final Map<String, String> APP_PACKAGES = new HashMap<>();
+    static {
+        APP_PACKAGES.put("whatsapp", "com.whatsapp");
+        APP_PACKAGES.put("youtube", "com.google.android.youtube");
+        APP_PACKAGES.put("chrome", "com.android.chrome");
+        APP_PACKAGES.put("instagram", "com.instagram.android");
+        APP_PACKAGES.put("spotify", "com.spotify.music");
+        APP_PACKAGES.put("maps", "com.google.android.apps.maps");
+        APP_PACKAGES.put("gmail", "com.google.android.gm");
+        APP_PACKAGES.put("telegram", "org.telegram.messenger");
+        APP_PACKAGES.put("calculator", "com.google.android.calculator");
+    }
+
+    private final Context ctx;
+    private boolean torchOn = false;
+
+    public PhoneActions(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
+    }
+
+    public static boolean isAllowed(String name) {
+        return name != null && ALLOWED_ACTIONS.contains(name);
+    }
+
+    private JSONObject result(boolean ok, String summary, JSONObject data, boolean reqConfirm, String prompt) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", ok);
+            o.put("summary", summary);
+            o.put("data", data == null ? new JSONObject() : data);
+            o.put("requires_confirm", reqConfirm);
+            o.put("confirm_prompt", prompt == null ? "" : prompt);
+        } catch (JSONException ignored) {}
+        return o;
+    }
+
+    public JSONObject getStats() {
+        JSONObject data = new JSONObject();
+        try {
+            Intent bat = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int pct = -1;
+            boolean plugged = false;
+            if (bat != null) {
+                int level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                if (level >= 0 && scale > 0) pct = Math.round((level * 100f) / scale);
+                plugged = bat.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            }
+            StatFs stat = new StatFs(Environment.getDataDirectory().getPath());
+            long total = stat.getTotalBytes();
+            long avail = stat.getAvailableBytes();
+            double diskPct = total > 0 ? Math.round(((total - avail) * 1000.0) / total) / 10.0 : 0.0;
+
+            Runtime rt = Runtime.getRuntime();
+            double ramPct = Math.round(((rt.totalMemory() - rt.freeMemory()) * 1000.0) / Math.max(1, rt.maxMemory())) / 10.0;
+
+            data.put("cpu_percent", 0);
+            data.put("ram_percent", ramPct);
+            data.put("disk_percent", diskPct);
+            if (pct >= 0) data.put("battery_percent", pct);
+            data.put("battery_plugged", plugged);
+        } catch (Exception ignored) {}
+        return data;
+    }
+
+    public JSONObject execute(String name, JSONObject args, boolean confirmed, MemoryDbHelper mem, String city) {
+        if (!isAllowed(name)) {
+            return result(false, "Action '" + name + "' allowed nahi hai.", null, false, "");
+        }
+        JSONObject a = args == null ? new JSONObject() : args;
+        try {
+            switch (name) {
+                case "torch": {
+                    boolean wantOn = a.optBoolean("on", !torchOn);
+                    CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
+                    String camId = null;
+                    if (cm != null) {
+                        for (String id : cm.getCameraIdList()) {
+                            Boolean hasFlash = cm.getCameraCharacteristics(id)
+                                    .get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                            if (Boolean.TRUE.equals(hasFlash)) { camId = id; break; }
+                        }
+                    }
+                    if (camId == null) return result(false, "Is phone par flash nahi mili.", null, false, "");
+                    cm.setTorchMode(camId, wantOn);
+                    torchOn = wantOn;
+                    return result(true, wantOn ? "Torch ON kar di!" : "Torch OFF kar di!", null, false, "");
+                }
+
+                case "volume_mute": {
+                    AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                    if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                            AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+                    return result(true, "Volume mute toggle ho gaya.", null, false, "");
+                }
+
+                case "volume_change": {
+                    AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                    int delta = a.optInt("delta", 1);
+                    if (am != null) {
+                        int dir = delta >= 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+                        for (int i = 0; i < Math.min(Math.abs(delta), 6); i++) {
+                            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+                        }
+                    }
+                    return result(true, delta >= 0 ? "Volume badha diya." : "Volume kam kar diya.", null, false, "");
+                }
+
+                case "system_stats": {
+                    JSONObject st = getStats();
+                    String s = "Battery " + st.optInt("battery_percent", 0) + "%, Storage " + st.optDouble("disk_percent", 0) + "% used.";
+                    return result(true, s, st, false, "");
+                }
+
+                case "open_app": {
+                    String app = a.optString("app", "").toLowerCase().trim();
+                    if ("camera".equals(app)) {
+                        Intent i = new Intent("android.media.action.STILL_IMAGE_CAMERA");
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(i);
+                        return result(true, "Camera khol diya!", null, false, "");
+                    }
+                    if ("settings".equals(app)) {
+                        Intent i = new Intent(Settings.ACTION_SETTINGS);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(i);
+                        return result(true, "Settings khol di.", null, false, "");
+                    }
+                    if ("clock".equals(app)) {
+                        Intent i = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(i);
+                        return result(true, "Clock khol diya.", null, false, "");
+                    }
+                    String pkg = APP_PACKAGES.get(app);
+                    if (pkg != null) {
+                        Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            ctx.startActivity(launch);
+                            return result(true, app + " khol diya!", null, false, "");
+                        }
+                    }
+                    return result(false, app + " installed nahi mila.", null, false, "");
+                }
+
+                case "set_alarm": {
+                    int hr = Math.max(0, Math.min(23, a.optInt("hour", 7)));
+                    int min = Math.max(0, Math.min(59, a.optInt("minute", 0)));
+                    Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                            .putExtra(AlarmClock.EXTRA_HOUR, hr)
+                            .putExtra(AlarmClock.EXTRA_MINUTES, min)
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, "J.A.R.V.I.S. Alarm")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, String.format("Alarm %02d:%02d ke liye open kar diya.", hr, min), null, false, "");
+                }
+
+                case "set_timer": {
+                    int secs = Math.max(1, Math.min(86400, a.optInt("seconds", 60)));
+                    Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+                            .putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, a.optString("label", "Jarvis Timer"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, secs + " sec ka timer set kar diya!", null, false, "");
+                }
+
+                case "dial_number": {
+                    String num = a.optString("number", "").replaceAll("[^0-9+]", "");
+                    Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + num));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, "Dialer khol diya.", null, false, "");
+                }
+
+                case "make_call": {
+                    String num = a.optString("number", "").replaceAll("[^0-9+]", "");
+                    if (num.isEmpty()) return result(false, "Number missing hai.", null, false, "");
+                    if (!confirmed) {
+                        JSONObject pending = new JSONObject();
+                        pending.put("name", "make_call");
+                        pending.put("args", new JSONObject().put("number", num));
+                        return result(false, "Confirm required.", new JSONObject().put("pending_action", pending),
+                                true, num + " ko call lagaoon?");
+                    }
+                    boolean hasPerm = ctx.checkSelfPermission(android.Manifest.permission.CALL_PHONE)
+                            == PackageManager.PERMISSION_GRANTED;
+                    Intent i = new Intent(hasPerm ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse("tel:" + num));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, hasPerm ? num + " ko call lag raha hai." : "Dialer khol diya.", null, false, "");
+                }
+
+                case "open_url": {
+                    String url = a.optString("url", "").trim();
+                    Uri uri = Uri.parse(url);
+                    String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+                    if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                        return result(false, "Sirf http/https links allowed hain.", null, false, "");
+                    }
+                    Intent i = new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, "Browser mein khol diya.", null, false, "");
+                }
+
+                case "web_search": {
+                    String eng = a.optString("engine", "google");
+                    String q = URLEncoder.encode(a.optString("query", "music"), "UTF-8");
+                    String url = "youtube".equalsIgnoreCase(eng)
+                            ? "https://www.youtube.com/results?search_query=" + q
+                            : "https://www.google.com/search?q=" + q;
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, eng + " search khol diya!", null, false, "");
+                }
+
+                case "get_weather": {
+                    return fetchWeather(city == null || city.isEmpty() ? "Delhi" : city);
+                }
+
+                case "get_news": {
+                    return fetchNews();
+                }
+
+                case "add_note": {
+                    mem.addNote(a.optString("text", ""));
+                    return result(true, "Note save ho gaya.", null, false, "");
+                }
+                case "list_notes": {
+                    JSONArray notes = mem.listNotes();
+                    return result(true, notes.length() + " notes saved hain.", new JSONObject().put("notes", notes), false, "");
+                }
+                case "add_todo": {
+                    mem.addTodo(a.optString("text", ""));
+                    return result(true, "To-do add ho gaya.", null, false, "");
+                }
+                case "list_todos": {
+                    JSONArray todos = mem.listTodos();
+                    return result(true, todos.length() + " to-dos saved hain.", new JSONObject().put("todos", todos), false, "");
+                }
+
+                case "memory_wipe": {
+                    if (!confirmed) {
+                        JSONObject pending = new JSONObject().put("name", "memory_wipe").put("args", new JSONObject());
+                        return result(false, "Confirm required.", new JSONObject().put("pending_action", pending),
+                                true, "Saari phone memory, notes aur history delete kar doon?");
+                    }
+                    mem.wipeAll();
+                    return result(true, "Memory wiped clean!", null, false, "");
+                }
+
+                default:
+                    return result(true, "Done.", null, false, "");
+            }
+        } catch (Exception exc) {
+            return result(false, "Action fail ho gaya: " + exc.getMessage(), null, false, "");
+        }
+    }
+
+    private JSONObject fetchWeather(String city) {
+        try {
+            String q = URLEncoder.encode(city, "UTF-8");
+            JSONObject geo = httpGetJson("https://geocoding-api.open-meteo.com/v1/search?name=" + q + "&count=1&format=json");
+            JSONArray results = geo.optJSONArray("results");
+            if (results == null || results.length() == 0) {
+                return result(false, "City nahi mili.", null, false, "");
+            }
+            JSONObject loc = results.getJSONObject(0);
+            String wUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + loc.getDouble("latitude")
+                    + "&longitude=" + loc.getDouble("longitude")
+                    + "&current=temperature_2m,relative_humidity_2m,wind_speed_10m";
+            JSONObject cur = httpGetJson(wUrl).getJSONObject("current");
+            String msg = loc.optString("name", city) + ": " + cur.optDouble("temperature_2m")
+                    + "°C, Humidity " + cur.optInt("relative_humidity_2m") + "%";
+            return result(true, msg, cur, false, "");
+        } catch (Exception exc) {
+            return result(false, "Weather offline — internet check karo.", null, false, "");
+        }
+    }
+
+    private JSONObject fetchNews() {
+        try {
+            String xml = httpGetText("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en");
+            int idx = xml.indexOf("<item>");
+            StringBuilder top = new StringBuilder();
+            int count = 0;
+            while (idx >= 0 && count < 3) {
+                int t1 = xml.indexOf("<title>", idx);
+                int t2 = xml.indexOf("</title>", t1);
+                if (t1 < 0 || t2 < 0) break;
+                String title = xml.substring(t1 + 7, t2).replace("<![CDATA[", "").replace("]]>", "").trim();
+                if (top.length() > 0) top.append("; ");
+                top.append(title);
+                count++;
+                idx = xml.indexOf("<item>", t2);
+            }
+            return result(true, count > 0 ? "Top news: " + top : "No headlines found.", null, false, "");
+        } catch (Exception exc) {
+            return result(false, "News offline — internet check karo.", null, false, "");
+        }
+    }
+
+    private static JSONObject httpGetJson(String urlStr) throws Exception {
+        return new JSONObject(httpGetText(urlStr));
+    }
+
+    private static String httpGetText(String urlStr) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setConnectTimeout(6000);
+        conn.setReadTimeout(6000);
+        conn.setRequestProperty("User-Agent", "JarvisAndroid/0.2");
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line).append('\n');
+            return sb.toString();
+        } finally {
+            conn.disconnect();
+        }
+    }
+}

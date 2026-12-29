@@ -1,0 +1,402 @@
+package com.jarvis.assistant;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class MainActivity extends Activity implements SpeechController.Listener {
+    private static final String HUD_URL = "file:///android_asset/hud/index.html";
+    private static final int REQ_PERMS = 101;
+    private static final String KEY_GEMINI = "gemini_api_key";
+    private static final String KEY_LAPTOP_TOKEN = "laptop_token";
+
+    private WebView webView;
+    private Config cfg;
+    private SecureStore secure;
+    private MemoryDbHelper memory;
+    private PhoneActions actions;
+    private SpeechController speech;
+    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private String lastAiStatus = "offline_rules";
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        cfg = new Config(this);
+        secure = new SecureStore(this);
+        memory = new MemoryDbHelper(this);
+        actions = new PhoneActions(this);
+        speech = new SpeechController(this, this);
+
+        lastAiStatus = secure.getSecret(KEY_GEMINI).isEmpty() ? "offline_rules" : "gemini_ready";
+
+        webView = new WebView(this);
+        webView.setBackgroundColor(0xFF030711);
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(false);
+        ws.setAllowFileAccessFromFileURLs(false);
+        ws.setAllowUniversalAccessFromFileURLs(false);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+
+        // Hardened WebView: restrict navigation to bundled local HUD only
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (u != null && ("http".equals(u.getScheme()) || "https".equals(u.getScheme()))) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    return true;
+                }
+                return !String.valueOf(u).startsWith("file:///android_asset/hud/");
+            }
+        });
+
+        webView.addJavascriptInterface(new NativeBridge(), "AndroidBridge");
+        setContentView(webView);
+        webView.loadUrl(HUD_URL);
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERMS);
+        }
+    }
+
+    private Persona activePersona() {
+        return Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood());
+    }
+
+    private void resolveJs(String reqId, JSONObject payload) {
+        String safe = JSONObject.quote(payload.toString());
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript("window.__jarvisResolve(" + JSONObject.quote(reqId) + "," + safe + ");", null);
+            }
+        });
+    }
+
+    private void emitEvent(String type, JSONObject payload) {
+        String safe = JSONObject.quote(payload.toString());
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript("window.__jarvisEvent(" + JSONObject.quote(type) + "," + safe + ");", null);
+            }
+        });
+    }
+
+    private JSONObject buildState() throws Exception {
+        String laptopHost = cfg.getLaptopHost();
+        boolean paired = !laptopHost.isEmpty() && !secure.getSecret(KEY_LAPTOP_TOKEN).isEmpty();
+        JSONObject settings = new JSONObject()
+                .put("onboarded", cfg.isOnboarded())
+                .put("user_gender", cfg.getUserGender())
+                .put("user_name", cfg.getUserName())
+                .put("custom_assistant_name", cfg.getCustomAssistantName())
+                .put("mood", cfg.getMood())
+                .put("gemini_configured", !secure.getSecret(KEY_GEMINI).isEmpty())
+                .put("sfx_enabled", cfg.isSfxEnabled())
+                .put("sfx_volume", cfg.getSfxVolume())
+                .put("tts_enabled", cfg.isTtsEnabled())
+                .put("continuous_listen", cfg.isContinuousListen())
+                .put("city", cfg.getCity())
+                .put("laptop_paired", paired)
+                .put("laptop_host", laptopHost);
+
+        JSONObject diag = new JSONObject()
+                .put("ai_status", lastAiStatus)
+                .put("tts_engine", paired ? "laptop-neural/android" : "android-tts")
+                .put("ota_status", cfg.getOtaRepo().isEmpty() ? "dev_mode" : "configured")
+                .put("uptime_seconds", 0);
+
+        return new JSONObject()
+                .put("version", Config.APP_VERSION)
+                .put("persona", activePersona().toJson())
+                .put("settings", settings)
+                .put("stats", actions.getStats())
+                .put("notes", memory.listNotes())
+                .put("todos", memory.listTodos())
+                .put("facts", memory.listFacts())
+                .put("style", memory.getStyleSnapshot())
+                .put("turns", memory.recentTurns(20))
+                .put("devices", new JSONArray())
+                .put("timers", new JSONArray())
+                .put("fired_timers", new JSONArray())
+                .put("diagnostics", diag);
+    }
+
+    private JSONObject handleChat(String text, String defaultTarget) throws Exception {
+        Persona p = activePersona();
+        IntentRouter.Route r = IntentRouter.route(text, p.mood, defaultTarget, p);
+        if (r.empty) {
+            return new JSONObject().put("ok", true).put("intent", "chat").put("mood", p.mood)
+                    .put("persona", p.toJson()).put("reply", r.localReply).put("requires_confirm", false);
+        }
+
+        memory.learnFromText(text);
+        if (!r.mood.equals(cfg.getMood())) {
+            cfg.setMood(r.mood);
+            p = activePersona();
+        }
+
+        // Route to paired Windows Jarvis.exe when targeted or explicitly requested
+        if ("laptop".equals(r.target)) {
+            String host = cfg.getLaptopHost();
+            String tok = secure.getSecret(KEY_LAPTOP_TOKEN);
+            if (host.isEmpty() || tok.isEmpty()) {
+                return new JSONObject().put("ok", true).put("intent", "task").put("mood", p.mood)
+                        .put("persona", p.toJson())
+                        .put("reply", "Laptop abhi paired nahi hai, " + p.honorific + ". Settings mein IP + 6-digit PIN daal kar pair karo.")
+                        .put("requires_confirm", false);
+            }
+            JSONObject remote = RemoteLaptopClient.chat(host, tok, text);
+            if (remote.optBoolean("ok", false)) return remote;
+            return new JSONObject().put("ok", true).put("intent", "task").put("mood", p.mood)
+                    .put("persona", p.toJson())
+                    .put("reply", "Laptop offline lag raha hai, " + p.honorific + ". Same Wi-Fi par Jarvis.exe chalu hai?")
+                    .put("requires_confirm", false);
+        }
+
+        String reply = r.localReply == null ? "" : r.localReply;
+        String actName = r.actionName;
+        JSONObject actArgs = r.actionArgs;
+        JSONObject actResult = null;
+
+        String apiKey = secure.getSecret(KEY_GEMINI);
+        if (r.needsLlm && !apiKey.isEmpty()) {
+            JSONObject llm = GeminiClient.ask(text, p, memory.buildCompactSummary(cfg.getUserName()),
+                    memory.recentTurns(8), apiKey, cfg.getGeminiModel());
+            if (llm.optBoolean("ok", false)) {
+                lastAiStatus = "gemini_connected";
+                String nm = llm.optString("mood", p.mood);
+                if (!nm.equals(cfg.getMood())) { cfg.setMood(nm); p = activePersona(); }
+                reply = llm.optString("reply", reply);
+                JSONObject llmAct = llm.optJSONObject("action");
+                if (llmAct != null) {
+                    actName = llmAct.optString("name", null);
+                    actArgs = llmAct.optJSONObject("args");
+                }
+                JSONArray upds = llm.optJSONArray("memory_updates");
+                if (upds != null) {
+                    for (int i = 0; i < upds.length(); i++) {
+                        JSONObject u = upds.optJSONObject(i);
+                        if (u != null) memory.addFact(u.optString("key"), u.optString("value"));
+                    }
+                }
+            } else {
+                lastAiStatus = llm.optString("error", "offline_rules");
+            }
+        }
+
+        if (actName != null) {
+            if ("switch_persona".equals(actName)) {
+                String g = actArgs != null ? actArgs.optString("user_gender", "boy") : "boy";
+                cfg.setUserGender(g);
+                p = activePersona();
+                reply = "Online, " + p.honorific + ". Main " + p.assistantName + " hoon — ready!";
+            } else if ("set_mood".equals(actName)) {
+                String m = actArgs != null ? actArgs.optString("mood", "normal") : "normal";
+                cfg.setMood(m);
+                p = activePersona();
+                if (reply.isEmpty()) reply = p.moodLabel + " mode active, " + p.honorific + ".";
+            } else if ("stop_speaking".equals(actName)) {
+                speech.stopSpeaking();
+                actResult = new JSONObject().put("ok", true).put("data", new JSONObject().put("stop", true));
+            } else {
+                actResult = actions.execute(actName, actArgs, false, memory, cfg.getCity());
+                if (actResult.optBoolean("requires_confirm", false)) {
+                    reply = actResult.optString("confirm_prompt");
+                } else if (reply.isEmpty()) {
+                    reply = actResult.optString("summary") + " (" + p.honorific + ")";
+                } else if ("mix".equals(r.intent)) {
+                    reply = reply + actResult.optString("summary");
+                }
+            }
+        }
+
+        if (reply.isEmpty()) reply = "Done, " + p.honorific + ".";
+        memory.addTurn("user", text, p.mood, r.intent);
+        memory.addTurn("assistant", reply, p.mood, r.intent);
+
+        JSONObject out = new JSONObject()
+                .put("ok", true)
+                .put("intent", r.intent)
+                .put("mood", p.mood)
+                .put("persona", p.toJson())
+                .put("reply", reply)
+                .put("requires_confirm", actResult != null && actResult.optBoolean("requires_confirm", false));
+        if (actResult != null) {
+            out.put("action_result", actResult);
+            out.put("confirm_prompt", actResult.optString("confirm_prompt", ""));
+            JSONObject pend = actResult.optJSONObject("data");
+            if (pend != null && pend.has("pending_action")) {
+                out.put("pending_action", pend.optJSONObject("pending_action"));
+            }
+        }
+        return out;
+    }
+
+    private void launchApkInstaller(File apkFile) {
+        Uri uri = Uri.parse("content://" + getPackageName() + ".ota/" + apkFile.getName());
+        Intent intent = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+    }
+
+    private final class NativeBridge {
+        @JavascriptInterface
+        public void invoke(String reqId, String method, String paramsJson) {
+            bg.execute(() -> {
+                try {
+                    JSONObject p = (paramsJson == null || paramsJson.isEmpty()) ? new JSONObject() : new JSONObject(paramsJson);
+                    JSONObject res;
+                    switch (method) {
+                        case "getState": res = buildState(); break;
+                        case "getTimers": res = new JSONObject().put("ok", true).put("timers", new JSONArray()).put("fired_timers", new JSONArray()); break;
+                        case "chat": res = handleChat(p.optString("text", ""), p.optString("target", "phone")); break;
+                        case "action": {
+                            String tgt = p.optString("target", "phone");
+                            if ("laptop".equals(tgt)) {
+                                res = RemoteLaptopClient.action(cfg.getLaptopHost(), secure.getSecret(KEY_LAPTOP_TOKEN),
+                                        p.optString("name"), p.optJSONObject("args"), p.optBoolean("confirmed", false));
+                            } else {
+                                res = actions.execute(p.optString("name"), p.optJSONObject("args"),
+                                        p.optBoolean("confirmed", false), memory, cfg.getCity());
+                            }
+                            break;
+                        }
+                        case "onboarding":
+                            cfg.setUserGender(p.optString("user_gender", "boy"));
+                            cfg.setUserName(p.optString("user_name", ""));
+                            cfg.setOnboarded(true);
+                            res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
+                            break;
+                        case "switchPersona":
+                            cfg.setUserGender(p.optString("user_gender", "boy"));
+                            res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
+                            break;
+                        case "setMood":
+                            cfg.setMood(p.optString("mood", "normal"));
+                            res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
+                            break;
+                        case "saveSettings":
+                            if (p.has("custom_assistant_name")) cfg.setCustomAssistantName(p.optString("custom_assistant_name"));
+                            if (p.has("city")) cfg.setCity(p.optString("city"));
+                            if (p.has("sfx_enabled")) cfg.setSfxEnabled(p.optBoolean("sfx_enabled"));
+                            if (p.has("sfx_volume")) cfg.setSfxVolume((float) p.optDouble("sfx_volume", 0.65));
+                            if (p.has("tts_enabled")) cfg.setTtsEnabled(p.optBoolean("tts_enabled"));
+                            if (p.has("continuous_listen")) cfg.setContinuousListen(p.optBoolean("continuous_listen"));
+                            if (p.has("gemini_api_key")) {
+                                secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
+                                lastAiStatus = secure.getSecret(KEY_GEMINI).isEmpty() ? "offline_rules" : "gemini_ready";
+                            }
+                            res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
+                            break;
+                        case "addNote": memory.addNote(p.optString("text")); res = new JSONObject().put("ok", true); break;
+                        case "delNote": memory.deleteNote(p.optInt("id")); res = new JSONObject().put("ok", true); break;
+                        case "addTodo": memory.addTodo(p.optString("text")); res = new JSONObject().put("ok", true); break;
+                        case "toggleTodo": memory.toggleTodo(p.optInt("id")); res = new JSONObject().put("ok", true); break;
+                        case "delTodo": memory.deleteTodo(p.optInt("id")); res = new JSONObject().put("ok", true); break;
+                        case "delFact": memory.deleteFact(p.optInt("id")); res = new JSONObject().put("ok", true); break;
+                        case "exportMemory": res = new JSONObject().put("ok", true).put("backup", memory.exportAll()); break;
+                        case "wipeMemory":
+                            res = actions.execute("memory_wipe", new JSONObject(), p.optBoolean("confirmed", false), memory, cfg.getCity());
+                            break;
+                        case "pairLaptop": {
+                            String host = p.optString("host", "").trim();
+                            String pin = p.optString("pin", "").trim();
+                            res = RemoteLaptopClient.pair(host, pin);
+                            if (res.optBoolean("ok", false) && res.has("token")) {
+                                cfg.setLaptopHost(host);
+                                secure.putSecret(KEY_LAPTOP_TOKEN, res.optString("token"));
+                                res.remove("token"); // Keep bearer token inside Keystore only!
+                            }
+                            break;
+                        }
+                        case "unpairLaptop":
+                            cfg.setLaptopHost("");
+                            secure.putSecret(KEY_LAPTOP_TOKEN, "");
+                            res = new JSONObject().put("ok", true);
+                            break;
+                        case "checkOta":
+                            res = OtaUpdater.check(Config.APP_VERSION, cfg.getOtaRepo());
+                            break;
+                        case "applyOta": {
+                            File dest = new File(new File(getCacheDir(), "ota"), "jarvis_update.apk");
+                            res = OtaUpdater.downloadAndVerify(p.optString("url"), p.optString("sha256"), dest);
+                            if (res.optBoolean("ok", false)) runOnUiThread(() -> launchApkInstaller(dest));
+                            break;
+                        }
+                        case "startMic":
+                            speech.startMic();
+                            res = new JSONObject().put("ok", true);
+                            break;
+                        case "stopMic":
+                            speech.stopMic();
+                            res = new JSONObject().put("ok", true);
+                            break;
+                        case "speak":
+                            speech.speak(p.optString("text"), activePersona(), p.optBoolean("armFollowUp", false),
+                                    cfg.getLaptopHost(), secure.getSecret(KEY_LAPTOP_TOKEN));
+                            res = new JSONObject().put("ok", true);
+                            break;
+                        case "stopSpeak":
+                            speech.stopSpeaking();
+                            res = new JSONObject().put("ok", true);
+                            break;
+                        default:
+                            res = new JSONObject().put("__error", "Unknown bridge method: " + method);
+                    }
+                    resolveJs(reqId, res);
+                } catch (Exception exc) {
+                    try {
+                        resolveJs(reqId, new JSONObject().put("__error", exc.getMessage() == null ? "Bridge error" : exc.getMessage()));
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+    }
+
+    @Override public void onMicPartial(String text) {
+        try { emitEvent("mic_partial", new JSONObject().put("text", text)); } catch (Exception ignored) {}
+    }
+    @Override public void onMicFinal(String text) {
+        try { emitEvent("mic_final", new JSONObject().put("text", text)); } catch (Exception ignored) {}
+    }
+    @Override public void onMicError(String error) {
+        try { emitEvent("mic_error", new JSONObject().put("error", error)); } catch (Exception ignored) {}
+    }
+    @Override public void onSpeakDone(boolean armFollowUp) {
+        try { emitEvent("speak_done", new JSONObject().put("armFollowUp", armFollowUp)); } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        speech.stopMic();
+    }
+
+    @Override
+    protected void onDestroy() {
+        speech.destroy();
+        bg.shutdownNow();
+        if (webView != null) webView.destroy();
+        super.onDestroy();
+    }
+}

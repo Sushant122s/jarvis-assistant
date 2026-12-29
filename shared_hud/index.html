@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>J.A.R.V.I.S. / F.R.I.D.A.Y. — Aura HUD</title>
-  <link rel="stylesheet" href="/hud/css/hud.css" />
+  <link rel="stylesheet" href="css/hud.css" />
 </head>
 <body>
   <!-- Ambient Aura Grid & Scanline Backdrop -->
@@ -72,6 +72,7 @@
       </div>
 
       <div class="top-meta">
+        <button type="button" id="targetSwitch" class="target-switch hidden" title="Switch command target">📱 PHONE</button>
         <span id="topBattery" class="meta-chip">BAT --%</span>
         <span id="topClock" class="meta-chip clock">--:--</span>
         <button type="button" class="icon-btn" id="btnPalette" title="Command Palette">⌘</button>
@@ -134,7 +135,7 @@
     <section class="feed-wrap" id="chatFeed" aria-live="polite"></section>
 
     <!-- Quick Action Chips -->
-    <div class="quick-bar">
+    <div class="quick-bar" id="quickBar">
       <button type="button" class="chip-btn" data-cmd="chrome kholo">Chrome</button>
       <button type="button" class="chip-btn" data-cmd="volume badhao">Vol +</button>
       <button type="button" class="chip-btn" data-cmd="volume kam karo">Vol -</button>
@@ -253,13 +254,26 @@
       <label class="toggle-row"><span>Continuous Follow-up Mic</span><input type="checkbox" id="togCont" /></label>
     </div>
 
-    <div class="drawer-section">
+    <div class="drawer-section" id="winLanSection">
       <h4>Phone Wi-Fi Remote Link (Phase 2)</h4>
       <label class="toggle-row"><span>Enable LAN Remote Mode</span><input type="checkbox" id="togLan" /></label>
       <label class="field-label" for="setLanPin">6-Digit Pairing PIN</label>
       <input id="setLanPin" class="hud-input" type="password" maxlength="6" placeholder="e.g. 123456" />
       <small class="hint-text" id="lanInfo">LAN URL: Disabled (localhost only)</small>
       <ul id="devicesList" class="item-list"></ul>
+    </div>
+
+    <div class="drawer-section hidden" id="androidPairSection">
+      <h4>Pair with Windows Laptop (Jarvis.exe)</h4>
+      <label class="field-label" for="pairHost">Laptop IP:Port</label>
+      <input id="pairHost" class="hud-input" type="text" placeholder="e.g. 192.168.1.12:8765" />
+      <label class="field-label" for="pairPin">6-Digit PIN (from Laptop Settings)</label>
+      <input id="pairPin" class="hud-input" type="password" maxlength="6" placeholder="123456" />
+      <small class="hint-text" id="pairStatus">Not paired — standalone phone mode.</small>
+      <div class="row-btns">
+        <button id="btnPairLaptop" class="chip-btn" type="button">Pair Laptop</button>
+        <button id="btnUnpairLaptop" class="chip-btn danger-outline hidden" type="button">Unpair</button>
+      </div>
     </div>
 
     <div class="drawer-section">
@@ -299,9 +313,9 @@
   <!-- Toast Stack -->
   <div id="toastStack" class="toast-stack" aria-live="assertive"></div>
 
-  <script src="/hud/js/sfx.js"></script>
-  <script src="/hud/js/reactor.js"></script>
-  <script src="/hud/js/bridge.js"></script>
-  <script src="/hud/js/app.js"></script>
+  <script src="js/sfx.js"></script>
+  <script src="js/reactor.js"></script>
+  <script src="js/bridge.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

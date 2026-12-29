@@ -206,6 +206,19 @@ html, body {
 }
 .meta-chip.clock { color: var(--text); font-variant-numeric: tabular-nums; }
 
+.target-switch {
+  padding: 5px 10px; border-radius: 99px; cursor: pointer;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em;
+  background: var(--accent-soft); color: var(--accent);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.25);
+  transition: transform 0.16s ease, box-shadow 0.2s ease;
+}
+.target-switch.laptop {
+  background: rgba(41, 121, 255, 0.24); color: #90caf9; border-color: #448aff;
+}
+.target-switch:hover { transform: scale(1.05); }
+
 .icon-btn {
   width: 34px; height: 34px; border-radius: 10px; cursor: pointer;
   border: 1px solid rgba(var(--accent-rgb), 0.3);
