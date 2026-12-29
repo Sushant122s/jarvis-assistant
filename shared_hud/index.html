@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en" data-mood="normal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>J.A.R.V.I.S. / F.R.I.D.A.Y. — Aura HUD</title>
+  <link rel="stylesheet" href="/hud/css/hud.css" />
+</head>
+<body>
+  <!-- Ambient Aura Grid & Scanline Backdrop -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-radial" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- Corner Tactical Brackets -->
+  <div class="bracket tl" aria-hidden="true"></div>
+  <div class="bracket tr" aria-hidden="true"></div>
+  <div class="bracket bl" aria-hidden="true"></div>
+  <div class="bracket br" aria-hidden="true"></div>
+
+  <!-- Cinematic Boot Sequence Overlay -->
+  <div id="bootOverlay" class="boot-overlay" role="dialog" aria-label="System boot sequence">
+    <div class="boot-inner">
+      <div class="boot-ring"></div>
+      <div class="boot-kicker">STARK-CLASS NEURAL INTERFACE</div>
+      <h1 id="bootName" class="boot-title">F.R.I.D.A.Y.</h1>
+      <div class="boot-sub" id="bootSub">INITIALIZING CORE MATRIX...</div>
+      <div class="boot-bar"><div class="boot-bar-fill" id="bootBarFill"></div></div>
+      <div class="boot-hint">Tap anywhere or press any key to enter</div>
+    </div>
+  </div>
+
+  <!-- First-Run Onboarding Overlay -->
+  <div id="onboardingOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="glass-card onboarding-card">
+      <div class="kicker">IDENTITY CALIBRATION</div>
+      <h2 class="onboard-title">Choose Your Persona</h2>
+      <p class="onboard-sub">Apna profile chuno — assistant ka naam, real voice, aur aura apne aap set ho jayega.</p>
+
+      <div class="gender-grid">
+        <button type="button" class="persona-choice active" data-gender="boy" id="pickBoy">
+          <span class="choice-icon">⚡</span>
+          <strong>Boy / Male User</strong>
+          <small>F.R.I.D.A.Y. (Female Voice)</small>
+          <span class="choice-tag">Calls you: Boss / Sir</span>
+        </button>
+        <button type="button" class="persona-choice" data-gender="girl" id="pickGirl">
+          <span class="choice-icon">🛡️</span>
+          <strong>Girl / Female User</strong>
+          <small>J.A.R.V.I.S. (Male Voice)</small>
+          <span class="choice-tag">Calls you: Ma'am</span>
+        </button>
+      </div>
+
+      <label class="field-label" for="onboardName">Your Name (optional)</label>
+      <input id="onboardName" class="hud-input" type="text" placeholder="e.g. Rohit / Ananya" maxlength="40" />
+
+      <button type="button" id="onboardSubmit" class="btn-primary glow-btn">
+        ACTIVATE SYSTEM ➤
+      </button>
+    </div>
+  </div>
+
+  <!-- Main HUD Shell -->
+  <div class="hud-shell">
+    <!-- Top Telemetry Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="status-dot" id="onlineDot"></span>
+        <span id="assistantName" class="brand-name">F.R.I.D.A.Y.</span>
+        <span id="moodBadge" class="mood-badge">NORMAL</span>
+      </div>
+
+      <div class="top-meta">
+        <span id="topBattery" class="meta-chip">BAT --%</span>
+        <span id="topClock" class="meta-chip clock">--:--</span>
+        <button type="button" class="icon-btn" id="btnPalette" title="Command Palette">⌘</button>
+        <button type="button" class="icon-btn" id="btnMemory" title="Memory & Notes">🧠</button>
+        <button type="button" class="icon-btn" id="btnSettings" title="Settings & Diagnostics">⚙</button>
+      </div>
+    </header>
+
+    <!-- OTA Banner -->
+    <div id="otaBanner" class="ota-banner hidden">
+      <span id="otaText">New update available!</span>
+      <button type="button" class="chip-btn" id="otaDismiss">Later</button>
+    </div>
+
+    <!-- Center Stage -->
+    <main class="stage">
+      <!-- Left Telemetry Column -->
+      <aside class="telemetry-col left">
+        <div class="gauge-card">
+          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gCpu" cx="40" cy="40" r="32"/></svg><span id="vCpu">--%</span></div>
+          <label>CPU</label>
+        </div>
+        <div class="gauge-card">
+          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gRam" cx="40" cy="40" r="32"/></svg><span id="vRam">--%</span></div>
+          <label>RAM</label>
+        </div>
+      </aside>
+
+      <!-- Arc Reactor Core -->
+      <section class="reactor-stage">
+        <div class="reactor-wrap" id="reactorTrigger" role="button" tabindex="0" aria-label="Tap to speak or stop">
+          <canvas id="reactorCanvas"></canvas>
+          <div class="reactor-state-pill" id="statePill">IDLE</div>
+        </div>
+        <div class="caption-box">
+          <p id="liveCaption" class="live-caption">"Boliye Boss, kya hukm hai?"</p>
+        </div>
+        <div class="mood-bar" role="group" aria-label="Mood selector">
+          <button type="button" class="mood-chip active" data-mood="normal">Normal</button>
+          <button type="button" class="mood-chip" data-mood="funny">Funny</button>
+          <button type="button" class="mood-chip" data-mood="roast">Roast</button>
+          <button type="button" class="mood-chip" data-mood="serious">Serious</button>
+        </div>
+      </section>
+
+      <!-- Right Telemetry Column -->
+      <aside class="telemetry-col right">
+        <div class="gauge-card">
+          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gDisk" cx="40" cy="40" r="32"/></svg><span id="vDisk">--%</span></div>
+          <label>DISK</label>
+        </div>
+        <div class="gauge-card">
+          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gBat" cx="40" cy="40" r="32"/></svg><span id="vBat">--%</span></div>
+          <label>POWER</label>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Live Chat Transcript Strip -->
+    <section class="feed-wrap" id="chatFeed" aria-live="polite"></section>
+
+    <!-- Quick Action Chips -->
+    <div class="quick-bar">
+      <button type="button" class="chip-btn" data-cmd="chrome kholo">Chrome</button>
+      <button type="button" class="chip-btn" data-cmd="volume badhao">Vol +</button>
+      <button type="button" class="chip-btn" data-cmd="volume kam karo">Vol -</button>
+      <button type="button" class="chip-btn" data-cmd="screenshot lo">Shot</button>
+      <button type="button" class="chip-btn" data-cmd="5 minute timer lagao">Timer 5m</button>
+      <button type="button" class="chip-btn" data-cmd="battery aur cpu batao">Stats</button>
+      <button type="button" class="chip-btn" data-cmd="weather batao">Weather</button>
+      <button type="button" class="chip-btn" data-cmd="lock laptop">Lock</button>
+    </div>
+
+    <!-- Bottom Command Dock -->
+    <footer class="dock">
+      <button type="button" id="btnMic" class="dock-btn mic-btn" title="Speak (Ctrl+Space)">🎤</button>
+      <button type="button" id="btnStop" class="dock-btn stop-btn hidden" title="Stop Speaking (Esc)">⏹</button>
+      <input id="cmdInput" class="dock-input" type="text" placeholder="Type or speak in Hinglish / English..." autocomplete="off" />
+      <button type="button" id="btnSend" class="dock-btn send-btn" title="Send">➤</button>
+    </footer>
+  </div>
+
+  <!-- Drawers Backdrop -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+
+  <!-- Command Palette Drawer -->
+  <aside id="paletteDrawer" class="drawer hidden" aria-label="Command Palette">
+    <div class="drawer-head">
+      <h3>COMMAND PALETTE</h3>
+      <button type="button" class="icon-btn" data-close-drawer>✕</button>
+    </div>
+    <div class="palette-grid">
+      <button class="pal-item" data-cmd="chrome kholo">🌐 Open Chrome</button>
+      <button class="pal-item" data-cmd="notepad kholo">📝 Open Notepad</button>
+      <button class="pal-item" data-cmd="calculator kholo">🧮 Calculator</button>
+      <button class="pal-item" data-cmd="vscode kholo">💻 VS Code</button>
+      <button class="pal-item" data-cmd="downloads kholo">📂 Downloads</button>
+      <button class="pal-item" data-cmd="screenshot lo">📸 Screenshot</button>
+      <button class="pal-item" data-cmd="volume mute">🔇 Mute Toggle</button>
+      <button class="pal-item" data-cmd="play pause">⏯ Play / Pause</button>
+      <button class="pal-item" data-cmd="weather batao">🌦 Weather</button>
+      <button class="pal-item" data-cmd="news batao">📰 Headlines</button>
+      <button class="pal-item" data-cmd="roast mode on">🔥 Roast Mode</button>
+      <button class="pal-item" data-cmd="funny mode on">😂 Funny Mode</button>
+      <button class="pal-item" data-cmd="serious mode on">🟡 Serious Mode</button>
+      <button class="pal-item" data-cmd="normal mode on">💠 Normal Mode</button>
+      <button class="pal-item" data-cmd="lock laptop">🔒 Lock Screen</button>
+      <button class="pal-item danger" data-cmd="shutdown laptop">⏻ Shutdown</button>
+    </div>
+  </aside>
+
+  <!-- Memory & Notes Drawer -->
+  <aside id="memoryDrawer" class="drawer hidden" aria-label="Memory & Notes">
+    <div class="drawer-head">
+      <h3>MEMORY CORE</h3>
+      <button type="button" class="icon-btn" data-close-drawer>✕</button>
+    </div>
+    <div class="drawer-section">
+      <h4>Learned Style / Slang</h4>
+      <div id="styleTags" class="tag-list"></div>
+    </div>
+    <div class="drawer-section">
+      <h4>Add Note</h4>
+      <div class="inline-form">
+        <input id="noteInput" class="hud-input" type="text" placeholder="Quick note..." />
+        <button id="addNoteBtn" class="chip-btn" type="button">Save</button>
+      </div>
+      <ul id="notesList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
+      <h4>To-Do List</h4>
+      <div class="inline-form">
+        <input id="todoInput" class="hud-input" type="text" placeholder="New task..." />
+        <button id="addTodoBtn" class="chip-btn" type="button">Add</button>
+      </div>
+      <ul id="todosList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
+      <h4>Saved Facts</h4>
+      <ul id="factsList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section row-btns">
+      <button id="btnExportMem" class="chip-btn" type="button">Export JSON</button>
+      <button id="btnWipeMem" class="chip-btn danger-outline" type="button">Wipe Memory</button>
+    </div>
+  </aside>
+
+  <!-- Settings & Diagnostics Drawer -->
+  <aside id="settingsDrawer" class="drawer hidden" aria-label="Settings & Diagnostics">
+    <div class="drawer-head">
+      <h3>SYSTEM SETTINGS</h3>
+      <button type="button" class="icon-btn" data-close-drawer>✕</button>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Persona Profile</h4>
+      <div class="row-btns">
+        <button type="button" class="chip-btn" id="setBoy">Boy → F.R.I.D.A.Y.</button>
+        <button type="button" class="chip-btn" id="setGirl">Girl → J.A.R.V.I.S.</button>
+      </div>
+      <label class="field-label" for="setCustomName">Custom Assistant Name (optional)</label>
+      <input id="setCustomName" class="hud-input" type="text" placeholder="Leave blank for auto" />
+      <label class="field-label" for="setCity">City (for Weather)</label>
+      <input id="setCity" class="hud-input" type="text" placeholder="Delhi" />
+    </div>
+
+    <div class="drawer-section">
+      <h4>AI Brain (Optional Free Gemini Key)</h4>
+      <input id="setGeminiKey" class="hud-input" type="password" placeholder="Paste key locally (never committed)" />
+      <small class="hint-text" id="geminiHint">Not configured — offline mode active.</small>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Audio & Voice</h4>
+      <label class="toggle-row"><span>Sci-Fi SFX</span><input type="checkbox" id="togSfx" /></label>
+      <label class="field-label" for="rngSfxVol">SFX Volume</label>
+      <input type="range" id="rngSfxVol" min="0" max="1" step="0.05" value="0.65" />
+      <label class="toggle-row"><span>Voice Output (TTS)</span><input type="checkbox" id="togTts" /></label>
+      <label class="toggle-row"><span>Continuous Follow-up Mic</span><input type="checkbox" id="togCont" /></label>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Phone Wi-Fi Remote Link (Phase 2)</h4>
+      <label class="toggle-row"><span>Enable LAN Remote Mode</span><input type="checkbox" id="togLan" /></label>
+      <label class="field-label" for="setLanPin">6-Digit Pairing PIN</label>
+      <input id="setLanPin" class="hud-input" type="password" maxlength="6" placeholder="e.g. 123456" />
+      <small class="hint-text" id="lanInfo">LAN URL: Disabled (localhost only)</small>
+      <ul id="devicesList" class="item-list"></ul>
+    </div>
+
+    <div class="drawer-section">
+      <h4>Diagnostics & OTA</h4>
+      <div id="diagBox" class="diag-box"></div>
+      <div class="row-btns" style="margin-top:8px;">
+        <button id="btnCheckOta" class="chip-btn" type="button">Check Updates</button>
+        <button id="btnSaveSettings" class="btn-primary" type="button">Save Settings</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Explicit Tap Confirmation Modal (Destructive Actions) -->
+  <div id="confirmModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="glass-card confirm-card">
+      <div class="kicker danger-text">SECURITY CONFIRMATION</div>
+      <h3 id="confirmPrompt">Are you sure?</h3>
+      <p class="hint-text">Safety policy: destructive actions require explicit button tap.</p>
+      <div class="row-btns" style="justify-content:center; margin-top:16px;">
+        <button id="confirmCancel" class="chip-btn" type="button">Cancel</button>
+        <button id="confirmOk" class="btn-danger" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Screenshot Preview Modal -->
+  <div id="shotModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="glass-card shot-card">
+      <div class="drawer-head">
+        <h3>SCREEN CAPTURE</h3>
+        <button type="button" class="icon-btn" id="shotClose">✕</button>
+      </div>
+      <img id="shotImg" alt="Captured screenshot" />
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="assertive"></div>
+
+  <script src="/hud/js/sfx.js"></script>
+  <script src="/hud/js/reactor.js"></script>
+  <script src="/hud/js/bridge.js"></script>
+  <script src="/hud/js/app.js"></script>
+</body>
+</html>
