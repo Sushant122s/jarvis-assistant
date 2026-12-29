@@ -43,7 +43,16 @@ html[data-mood="serious"] {
   --accent-soft: rgba(255, 213, 79, 0.14);
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+/* Sleek Translucent HUD Scrollbars */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(var(--accent-rgb), 0.35);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(var(--accent-rgb), 0.65); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: rgba(var(--accent-rgb), 0.35) transparent; }
 
 html, body {
   width: 100%;
