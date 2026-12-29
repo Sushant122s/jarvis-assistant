@@ -1,0 +1,81 @@
+import unittest
+
+from core_windows import persona, router
+
+
+class TestRouter(unittest.TestCase):
+    def setUp(self):
+        self.p_boy = persona.build_persona("boy", mood="normal")
+        self.p_girl = persona.build_persona("girl", mood="normal")
+
+    def test_empty_input_handled_gracefully(self):
+        res = router.route_input("   ", "normal", self.p_boy)
+        self.assertTrue(res["empty"])
+        self.assertFalse(res["needs_llm"])
+        self.assertIsNone(res["action"])
+        self.assertIn("Boss", res["local_reply"])
+
+    def test_stop_and_mood_switches(self):
+        stop = router.route_input("chup", "normal", self.p_boy)
+        self.assertEqual(stop["action"]["name"], "stop_speaking")
+
+        roast = router.route_input("roast mode on karo", "normal", self.p_boy)
+        self.assertEqual(roast["mood"], "roast")
+        self.assertTrue(roast["mood_changed"])
+
+        serious = router.route_input("serious ho jao", "funny", self.p_girl)
+        self.assertEqual(serious["mood"], "serious")
+        self.assertIn("Ma'am", serious["local_reply"])
+
+    def test_persona_switch_detected(self):
+        sw = router.route_input("main ladki hoon", "normal", self.p_boy)
+        self.assertEqual(sw["action"]["name"], "switch_persona")
+        self.assertEqual(sw["action"]["args"]["user_gender"], "girl")
+
+    def test_task_commands(self):
+        vol = router.route_input("volume badhao", "normal", self.p_boy)
+        self.assertEqual(vol["intent"], "task")
+        self.assertEqual(vol["action"]["name"], "volume_change")
+        self.assertGreater(vol["action"]["args"]["delta"], 0)
+
+        app = router.route_input("chrome kholo", "normal", self.p_boy)
+        self.assertEqual(app["action"]["name"], "open_app")
+        self.assertEqual(app["action"]["args"]["app"], "chrome")
+
+        shot = router.route_input("screenshot lo", "normal", self.p_boy)
+        self.assertEqual(shot["action"]["name"], "screenshot")
+
+        pwr = router.route_input("laptop shutdown karo", "normal", self.p_boy)
+        self.assertEqual(pwr["action"]["name"], "power_action")
+        self.assertEqual(pwr["action"]["args"]["action"], "shutdown")
+
+        timer = router.route_input("5 minute timer lagao", "normal", self.p_boy)
+        self.assertEqual(timer["action"]["name"], "set_timer")
+        self.assertEqual(timer["action"]["args"]["seconds"], 300)
+
+        stats = router.route_input("battery aur cpu batao", "normal", self.p_boy)
+        self.assertEqual(stats["action"]["name"], "system_stats")
+
+    def test_mix_intent_mood_and_task(self):
+        res = router.route_input("yaar dimaag kharab hai, ek mast gaana baja de", "normal", self.p_boy)
+        self.assertEqual(res["intent"], "mix")
+        self.assertEqual(res["mood"], "serious")
+        self.assertEqual(res["action"]["name"], "web_search")
+
+    def test_chat_intent_and_mood_detection(self):
+        sad = router.route_input("aaj bahut tension ho rahi hai", "normal", self.p_boy)
+        self.assertEqual(sad["intent"], "chat")
+        self.assertEqual(sad["mood"], "serious")
+        self.assertTrue(sad["needs_llm"])
+
+        roast = router.route_input("bhai mujhe roast kar", "normal", self.p_boy)
+        self.assertEqual(roast["mood"], "roast")
+        self.assertTrue(roast["needs_llm"])
+
+        funny = router.route_input("bore ho raha hoon koi joke sunao", "normal", self.p_boy)
+        self.assertEqual(funny["mood"], "funny")
+        self.assertTrue(funny["needs_llm"])
+
+
+if __name__ == "__main__":
+    unittest.main()
