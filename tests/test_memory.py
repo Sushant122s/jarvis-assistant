@@ -75,6 +75,25 @@ class TestMemoryStore(unittest.TestCase):
         self.assertEqual(len(self.store.list_facts()), 1)
         self.assertEqual(self.store.list_facts()[0]["value"], "Lucknow")
 
+    def test_merge_sync_dedup_and_done_wins(self):
+        self.store.add_note("Buy milk")
+        self.store.add_todo("Ship v0.3")
+        self.store.add_fact("fav", "chai")
+
+        merged = self.store.merge_sync_payload({
+            "notes": [{"text": "buy milk"}, {"text": "Call Rahul"}],
+            "todos": [{"text": "ship v0.3", "done": True}, {"text": "Gym", "done": False}],
+            "facts": [{"key": "city", "value": "Jaipur"}],
+            "style": {"top_tokens": ["bro", "lit"]},
+        })
+        self.assertEqual(len(merged["notes"]), 2)
+        todo_map = {t["text"].lower(): t["done"] for t in merged["todos"]}
+        self.assertTrue(todo_map["ship v0.3"])
+        self.assertFalse(todo_map["gym"])
+        fact_map = {f["key"]: f["value"] for f in merged["facts"]}
+        self.assertEqual(fact_map["fav"], "chai")
+        self.assertEqual(fact_map["city"], "Jaipur")
+
     def test_corrupt_db_auto_backup_and_recovery(self):
         corrupt_path = Path(self.tmp.name) / "corrupt.db"
         corrupt_path.write_bytes(b"NOT A VALID SQLITE DATABASE AT ALL!!!")

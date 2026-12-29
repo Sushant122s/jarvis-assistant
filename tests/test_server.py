@@ -59,7 +59,7 @@ class TestJarvisServer(unittest.TestCase):
     def test_health_state_and_chat(self):
         code, health = self._req("GET", "/api/health")
         self.assertEqual(code, 200)
-        self.assertEqual(health["version"], "0.1.0")
+        self.assertEqual(health["version"], "0.3.0")
         self.assertEqual(health["assistant_name"], "F.R.I.D.A.Y.")
 
         code, chat = self._req("POST", "/api/chat", {"text": "roast mode on"})
@@ -96,6 +96,25 @@ class TestJarvisServer(unittest.TestCase):
         self.assertTrue(self.srv.is_authorized_remote("192.168.1.99", f"Bearer {token}"))
         self.assertTrue(self.srv.memory.revoke_device(data["device_id"]))
         self.assertFalse(self.srv.is_authorized_remote("192.168.1.99", f"Bearer {token}"))
+
+    def test_sync_qr_and_ota_apply_security(self):
+        code, synced = self._req("POST", "/api/sync", {
+            "notes": [{"text": "Phone note"}],
+            "todos": [{"text": "Buy cable", "done": True}],
+            "facts": [{"key": "phone", "value": "Android"}],
+        })
+        self.assertEqual(code, 200)
+        self.assertTrue(synced["ok"])
+        self.assertEqual(synced["merged"]["notes"][0]["text"], "Phone note")
+
+        code, qr = self._req("GET", "/api/pair/qr")
+        self.assertEqual(code, 200)
+        self.assertIn("jarvis://pair?host=", qr["uri"])
+        self.assertIn("<svg", qr["svg"])
+
+        code, bad_ota = self._req("POST", "/api/ota/apply", {"url": "http://evil.example/x.zip", "sha256": "a" * 64})
+        self.assertEqual(code, 400)
+        self.assertFalse(bad_ota["ok"])
 
     def test_path_traversal_blocked(self):
         url = f"http://127.0.0.1:{self.port}/hud/../../config.json"

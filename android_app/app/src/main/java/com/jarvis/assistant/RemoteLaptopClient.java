@@ -60,6 +60,15 @@ public final class RemoteLaptopClient {
         }
     }
 
+    public static JSONObject sync(String host, String token, JSONObject localPayload) {
+        try {
+            return postJson(normalizeBase(host) + "/api/sync", localPayload == null ? new JSONObject() : localPayload, token);
+        } catch (Exception exc) {
+            try { return new JSONObject().put("ok", false).put("error", "Laptop offline"); }
+            catch (Exception ignored) { return new JSONObject(); }
+        }
+    }
+
     public static boolean downloadNeuralTts(String host, String token, String text, File outMp3) {
         String base = normalizeBase(host);
         if (base.isEmpty() || token == null || token.isEmpty()) return false;

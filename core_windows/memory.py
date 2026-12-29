@@ -380,6 +380,56 @@ class MemoryStore:
                 if t.get("done"):
                     self.toggle_todo(created["id"])
 
+    def merge_sync_payload(self, incoming: dict[str, Any]) -> dict[str, Any]:
+        """Conflict-safe two-way merge for notes, todos, facts, and style tokens.
+
+        - Notes deduped by normalized lowercase text.
+        - Todos deduped by normalized text; done=True wins if completed on either device.
+        - Facts upserted by key.
+        - Returns canonical merged snapshot for the caller to mirror back.
+        """
+        if not isinstance(incoming, dict):
+            return self.export_all()
+
+        # Notes
+        existing_notes = {n["text"].strip().lower() for n in self.list_notes()}
+        for item in incoming.get("notes", []):
+            txt = str(item.get("text", "") if isinstance(item, dict) else "").strip()
+            if txt and txt.lower() not in existing_notes:
+                self.add_note(txt)
+                existing_notes.add(txt.lower())
+
+        # Todos
+        existing_todos = {t["text"].strip().lower(): t for t in self.list_todos()}
+        for item in incoming.get("todos", []):
+            if not isinstance(item, dict):
+                continue
+            txt = str(item.get("text", "")).strip()
+            if not txt:
+                continue
+            key = txt.lower()
+            done = bool(item.get("done", False))
+            if key not in existing_todos:
+                created = self.add_todo(txt)
+                if done:
+                    self.toggle_todo(created["id"])
+                existing_todos[key] = created
+            elif done and not existing_todos[key]["done"]:
+                self.toggle_todo(existing_todos[key]["id"])
+
+        # Facts
+        for item in incoming.get("facts", []):
+            if isinstance(item, dict) and item.get("key") and item.get("value"):
+                self.add_fact(str(item["key"]), str(item["value"]))
+
+        # Style tokens
+        style = incoming.get("style", {})
+        tokens = style.get("top_tokens", []) if isinstance(style, dict) else []
+        if isinstance(tokens, list) and tokens:
+            self.learn_from_text(" ".join(str(t) for t in tokens[:15]))
+
+        return self.export_all()
+
     def wipe_user_memory(self) -> None:
         """Delete user memories/notes/todos/history while keeping paired device tokens intact."""
         with self._lock:

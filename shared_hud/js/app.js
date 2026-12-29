@@ -216,6 +216,21 @@
       ? `LAN URL: http://${s.lan_ip}:${s.lan_port} (${s.lan_pin_set ? "PIN set" : "Set 6-digit PIN!"})`
       : "LAN URL: Disabled (localhost only)";
 
+    if (!bridge.isAndroid) {
+      const qrBox = $("pairQrBox");
+      if (s.lan_enabled) {
+        bridge.getPairQr().then((qr) => {
+          if (qr.ok && qr.svg) {
+            qrBox.innerHTML = qr.svg;
+          } else {
+            qrBox.innerHTML = "";
+          }
+        }).catch(() => { qrBox.innerHTML = ""; });
+      } else {
+        qrBox.innerHTML = "";
+      }
+    }
+
     if (bridge.isAndroid) {
       const paired = Boolean(s.laptop_paired);
       $("pairStatus").textContent = paired
@@ -750,16 +765,21 @@
       }
     });
     $("otaDismiss").addEventListener("click", () => $("otaBanner").classList.add("hidden"));
-    $("otaText").addEventListener("click", async () => {
-      if (bridge.isAndroid && pendingOta?.download_url && pendingOta?.sha256) {
-        toast("Downloading & verifying update...");
-        try {
-          const r = await bridge.applyOta(pendingOta.download_url, pendingOta.sha256);
-          if (r.ok) toast("Installer opened!");
-          else toast(r.error || "Update failed", true);
-        } catch (err) {
-          toast(err.message, true);
+    $("otaApply").addEventListener("click", async () => {
+      if (!pendingOta?.download_url || !pendingOta?.sha256) {
+        toast("No verified update package loaded.", true);
+        return;
+      }
+      toast("Downloading & verifying SHA-256 update...");
+      try {
+        const r = await bridge.applyOta(pendingOta.download_url, pendingOta.sha256);
+        if (r.ok) {
+          toast(bridge.isAndroid ? "Installer opened!" : (r.will_restart ? "Updating & restarting Jarvis..." : "Update verified & swapper ready!"));
+        } else {
+          toast(r.error || "Update failed", true);
         }
+      } catch (err) {
+        toast(err.message, true);
       }
     });
 
@@ -768,6 +788,17 @@
       $("targetSwitch").classList.remove("hidden");
       $("winLanSection").classList.add("hidden");
       $("androidPairSection").classList.remove("hidden");
+      $("btnSyncLaptop").classList.remove("hidden");
+      $("btnSyncLaptop").addEventListener("click", async () => {
+        toast("Syncing with laptop...");
+        try {
+          const r = await bridge.syncNow();
+          if (r.ok) { sfx.done(); toast("Notes, To-Dos & Facts synced!"); refreshState(); }
+          else { sfx.error(); toast(r.error || "Sync failed", true); }
+        } catch (err) {
+          sfx.error(); toast(err.message, true);
+        }
+      });
       $("targetSwitch").addEventListener("click", () => {
         sfx.click();
         activeTarget = activeTarget === "phone" ? "laptop" : "phone";

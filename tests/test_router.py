@@ -76,6 +76,25 @@ class TestRouter(unittest.TestCase):
         self.assertEqual(funny["mood"], "funny")
         self.assertTrue(funny["needs_llm"])
 
+    def test_format_task_reply_moods(self):
+        roast_bat = router.format_task_reply(
+            "CPU 80%, RAM 88%, Battery 18%.",
+            "system_stats",
+            "roast",
+            "Boss",
+            {"battery_percent": 18, "ram_percent": 88},
+        )
+        self.assertIn("charger", roast_bat.lower())
+
+        funny = router.format_task_reply("Chrome khol diya.", "open_app", "funny", "Boss")
+        self.assertIn("Haazir", funny)
+
+        serious = router.format_task_reply("Chrome khol diya.", "open_app", "serious", "Ma'am")
+        self.assertTrue(serious.startswith("Done, Ma'am."))
+
+        normal = router.format_task_reply("Chrome khol diya.", "open_app", "normal", "Boss")
+        self.assertEqual(normal, "Chrome khol diya. (Boss)")
+
 
 if __name__ == "__main__":
     unittest.main()

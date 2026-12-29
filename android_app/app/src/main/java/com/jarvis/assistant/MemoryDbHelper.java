@@ -224,6 +224,69 @@ public final class MemoryDbHelper extends SQLiteOpenHelper {
         return out;
     }
 
+    public synchronized void mergeSyncPayload(JSONObject merged) {
+        if (merged == null) return;
+        java.util.Set<String> existingNotes = new HashSet<>();
+        JSONArray curNotes = listNotes();
+        for (int i = 0; i < curNotes.length(); i++) {
+            JSONObject n = curNotes.optJSONObject(i);
+            if (n != null) existingNotes.add(n.optString("text").trim().toLowerCase(Locale.ROOT));
+        }
+        JSONArray inNotes = merged.optJSONArray("notes");
+        if (inNotes != null) {
+            for (int i = 0; i < inNotes.length(); i++) {
+                JSONObject n = inNotes.optJSONObject(i);
+                if (n == null) continue;
+                String txt = n.optString("text").trim();
+                if (!txt.isEmpty() && !existingNotes.contains(txt.toLowerCase(Locale.ROOT))) {
+                    addNote(txt);
+                    existingNotes.add(txt.toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+
+        java.util.Map<String, JSONObject> existingTodos = new java.util.HashMap<>();
+        JSONArray curTodos = listTodos();
+        for (int i = 0; i < curTodos.length(); i++) {
+            JSONObject t = curTodos.optJSONObject(i);
+            if (t != null) existingTodos.put(t.optString("text").trim().toLowerCase(Locale.ROOT), t);
+        }
+        JSONArray inTodos = merged.optJSONArray("todos");
+        if (inTodos != null) {
+            for (int i = 0; i < inTodos.length(); i++) {
+                JSONObject t = inTodos.optJSONObject(i);
+                if (t == null) continue;
+                String txt = t.optString("text").trim();
+                if (txt.isEmpty()) continue;
+                String key = txt.toLowerCase(Locale.ROOT);
+                boolean done = t.optBoolean("done", false);
+                if (!existingTodos.containsKey(key)) {
+                    addTodo(txt);
+                    if (done) {
+                        JSONArray after = listTodos();
+                        for (int j = 0; j < after.length(); j++) {
+                            JSONObject a = after.optJSONObject(j);
+                            if (a != null && a.optString("text").trim().equalsIgnoreCase(txt)) {
+                                toggleTodo(a.optInt("id"));
+                                break;
+                            }
+                        }
+                    }
+                } else if (done && !existingTodos.get(key).optBoolean("done", false)) {
+                    toggleTodo(existingTodos.get(key).optInt("id"));
+                }
+            }
+        }
+
+        JSONArray inFacts = merged.optJSONArray("facts");
+        if (inFacts != null) {
+            for (int i = 0; i < inFacts.length(); i++) {
+                JSONObject f = inFacts.optJSONObject(i);
+                if (f != null) addFact(f.optString("key"), f.optString("value"));
+            }
+        }
+    }
+
     public synchronized void wipeAll() {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("style_tokens", null, null);

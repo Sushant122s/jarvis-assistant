@@ -334,6 +334,20 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             secure.putSecret(KEY_LAPTOP_TOKEN, "");
                             res = new JSONObject().put("ok", true);
                             break;
+                        case "syncNow": {
+                            String host = cfg.getLaptopHost();
+                            String tok = secure.getSecret(KEY_LAPTOP_TOKEN);
+                            if (host.isEmpty() || tok.isEmpty()) {
+                                res = new JSONObject().put("ok", false).put("error", "Laptop paired nahi hai.");
+                                break;
+                            }
+                            JSONObject syncRes = RemoteLaptopClient.sync(host, tok, memory.exportAll());
+                            if (syncRes.optBoolean("ok", false) && syncRes.optJSONObject("merged") != null) {
+                                memory.mergeSyncPayload(syncRes.optJSONObject("merged"));
+                            }
+                            res = syncRes;
+                            break;
+                        }
                         case "checkOta":
                             res = OtaUpdater.check(Config.APP_VERSION, cfg.getOtaRepo());
                             break;

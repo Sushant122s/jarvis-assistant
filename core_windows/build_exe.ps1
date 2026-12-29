@@ -17,6 +17,7 @@ python -m PyInstaller `
   --hidden-import "edge_tts" `
   --hidden-import "psutil" `
   --hidden-import "pystray" `
+  --hidden-import "segno" `
   --hidden-import "PIL.Image" `
   --hidden-import "PIL.ImageDraw" `
   --hidden-import "PIL.ImageGrab" `

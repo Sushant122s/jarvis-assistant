@@ -275,7 +275,13 @@ class JarvisServer(ThreadingHTTPServer):
                 if action_result.get("requires_confirm"):
                     reply = f"{reply}{action_result['confirm_prompt']} Button dabake confirm karo, {p['honorific']}."
                 elif not reply:
-                    reply = f"{action_result['summary']} ({p['honorific']})"
+                    reply = router.format_task_reply(
+                        action_result["summary"],
+                        aname,
+                        p["mood"],
+                        p["honorific"],
+                        action_result.get("data"),
+                    )
                 elif routed["intent"] == "mix":
                     reply = f"{reply}{action_result['summary']}"
 
@@ -420,6 +426,23 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                 platform="windows",
             )
             self._send_json(200, res)
+            return
+
+        if path == "/api/pair/qr":
+            lan_ip = get_local_lan_ip()
+            pair_target = f"{lan_ip}:{self.server.port}"
+            qr_uri = f"jarvis://pair?host={urllib.parse.quote(pair_target)}"
+            try:
+                import io
+                import segno  # type: ignore
+
+                qr = segno.make(qr_uri)
+                buf = io.BytesIO()
+                qr.save(buf, kind="svg", scale=4, border=2, dark="#00E5FF", light="#030711")
+                svg = buf.getvalue().decode("utf-8")
+                self._send_json(200, {"ok": True, "host": pair_target, "uri": qr_uri, "svg": svg})
+            except Exception:
+                self._send_json(200, {"ok": False, "host": pair_target, "uri": qr_uri, "svg": ""})
             return
 
         if path.startswith("/api/screenshot/"):
@@ -607,6 +630,33 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                 "memory_wipe", {}, confirmed=bool(body.get("confirmed", False)), memory=self.server.memory
             )
             self._send_json(200, res)
+            return
+
+        if path == "/api/sync":
+            merged = self.server.memory.merge_sync_payload(body)
+            self._send_json(200, {"ok": True, "merged": merged})
+            return
+
+        if path == "/api/ota/apply":
+            dl_url = str(body.get("url", "")).strip()
+            expected_sha = str(body.get("sha256", "")).strip()
+            dest = config.get_data_dir() / "ota_temp" / "jarvis_windows_update.zip"
+            dl = ota.download_and_verify(dl_url, expected_sha, dest)
+            if not dl["ok"]:
+                self._send_json(400, dl)
+                return
+            app_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+            script = ota.generate_swapper_script(dest, app_dir, "Jarvis.exe")
+            will_restart = bool(getattr(sys, "frozen", False) and not self.server.dry_run)
+            if will_restart:
+                import subprocess
+
+                subprocess.Popen(
+                    ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            self._send_json(200, {"ok": True, "script_path": str(script), "will_restart": will_restart})
             return
 
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})

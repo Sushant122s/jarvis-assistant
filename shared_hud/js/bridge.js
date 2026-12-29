@@ -93,7 +93,10 @@
       isAndroid ? nativeCall("wipeMemory", { confirmed }) : req("POST", "/api/memory/wipe", { confirmed }),
     revokeDevice: (id) => (isAndroid ? Promise.resolve({ ok: true }) : req("DELETE", `/api/devices/${id}`)),
     checkOta: () => (isAndroid ? nativeCall("checkOta") : req("GET", "/api/ota/check")),
-    applyOta: (url, sha256) => (isAndroid ? nativeCall("applyOta", { url, sha256 }) : Promise.resolve({ ok: false })),
+    applyOta: (url, sha256) =>
+      isAndroid ? nativeCall("applyOta", { url, sha256 }) : req("POST", "/api/ota/apply", { url, sha256 }),
+    getPairQr: () => (isAndroid ? Promise.resolve({ ok: false }) : req("GET", "/api/pair/qr")),
+    syncNow: () => (isAndroid ? nativeCall("syncNow") : Promise.resolve({ ok: false })),
 
     // Android-only native helpers
     pairLaptop: (host, pin) => (isAndroid ? nativeCall("pairLaptop", { host, pin }) : Promise.resolve({ ok: false })),

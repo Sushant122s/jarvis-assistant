@@ -64,6 +64,51 @@ def _offline_chat_reply(mood: str, honorific: str, name: str) -> str:
     return bank.get(mood, bank["normal"])
 
 
+def format_task_reply(
+    summary: str,
+    action_name: str,
+    mood: str,
+    honorific: str,
+    action_data: dict[str, Any] | None = None,
+) -> str:
+    """Wrap factual task results in crisp mood-matched Iron Man Hinglish flavor."""
+    data = action_data or {}
+    clean = (summary or "Done.").strip()
+    m = mood if mood in ("normal", "funny", "roast", "serious") else "normal"
+
+    if m == "normal":
+        return f"{clean} ({honorific})"
+
+    if m == "serious":
+        return f"Done, {honorific}. {clean}"
+
+    if m == "funny":
+        if action_name == "system_stats":
+            return f"Le {honorific}, laptop ka X-ray: {clean} Abhi tak zinda hai, tension mat lo!"
+        if action_name == "screenshot":
+            return f"Click! Ekdum filmy pose pakda hai, {honorific}. {clean}"
+        if action_name == "open_app":
+            return f"Haazir hai {honorific}! {clean} Kaam bhi kar lena thoda."
+        return f"Jadoo ho gaya, {honorific}! {clean}"
+
+    # m == "roast"
+    if action_name == "system_stats":
+        bat = data.get("battery_percent")
+        ram = data.get("ram_percent") or 0
+        if bat is not None and bat <= 25:
+            return f"{clean} — {honorific}, charger laga lo warna mera glow aur tumhara laptop dono so jayenge!"
+        if ram >= 75:
+            return f"{clean} — {honorific}, itne tabs/apps khol rakhe hain ki bechari RAM roti maang rahi hai!"
+        return f"{clean} — {honorific}, laptop toh fit hai, bas kaam ki speed bhi match kar lo!"
+    if action_name == "screenshot":
+        return f"{clean} — {honorific}, saboot save ho gaya, ab bolna mat maine nahi kiya!"
+    if action_name == "volume_change":
+        return f"{clean} — {honorific}, padosiyon ko bhi DJ night mein invite kar lo!"
+    if action_name == "open_app":
+        return f"{clean} — {honorific}, ek aur tab? Phir bolna laptop slow kyun hai!"
+    return f"{clean} — ho gaya {honorific}, ab khush?"
+
+
 def _parse_timer_seconds(lower: str) -> int | None:
     m = re.search(r"(\d+)\s*(second|sec|seconds|minute|min|minutes|hour|hr|hours|ghanta|ghante)\b", lower)
     if not m:

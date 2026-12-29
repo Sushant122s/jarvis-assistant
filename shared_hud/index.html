@@ -84,7 +84,10 @@
     <!-- OTA Banner -->
     <div id="otaBanner" class="ota-banner hidden">
       <span id="otaText">New update available!</span>
-      <button type="button" class="chip-btn" id="otaDismiss">Later</button>
+      <div class="row-btns">
+        <button type="button" class="chip-btn" id="otaApply">Update Now</button>
+        <button type="button" class="chip-btn" id="otaDismiss">Later</button>
+      </div>
     </div>
 
     <!-- Center Stage -->
@@ -215,6 +218,7 @@
       <ul id="factsList" class="item-list"></ul>
     </div>
     <div class="drawer-section row-btns">
+      <button id="btnSyncLaptop" class="chip-btn hidden" type="button">Sync Laptop</button>
       <button id="btnExportMem" class="chip-btn" type="button">Export JSON</button>
       <button id="btnWipeMem" class="chip-btn danger-outline" type="button">Wipe Memory</button>
     </div>
@@ -260,6 +264,7 @@
       <label class="field-label" for="setLanPin">6-Digit Pairing PIN</label>
       <input id="setLanPin" class="hud-input" type="password" maxlength="6" placeholder="e.g. 123456" />
       <small class="hint-text" id="lanInfo">LAN URL: Disabled (localhost only)</small>
+      <div id="pairQrBox" style="display:flex;justify-content:center;padding:6px 0;"></div>
       <ul id="devicesList" class="item-list"></ul>
     </div>
 

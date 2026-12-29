@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "0.1.0"
+APP_VERSION: str = "0.3.0"
 OTA_REPO: str = ""  # Set to "<owner>/<repo>" after publishing public GitHub repo.
 
 MOODS: dict[str, dict[str, str]] = {
