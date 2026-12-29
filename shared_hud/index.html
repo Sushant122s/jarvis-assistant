@@ -290,6 +290,28 @@
       <small id="curResult" class="hint-text"></small>
     </div>
     <div class="drawer-section">
+      <h4>Translator, Crypto & Doc Generator</h4>
+      <div class="inline-form">
+        <input id="trText" class="hud-input" type="text" placeholder="Translate text..." />
+        <select id="trLang" class="hud-input" style="max-width:82px;">
+          <option value="hi">Hindi</option>
+          <option value="en">English</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="ja">Japanese</option>
+        </select>
+        <button id="btnTranslate" class="chip-btn" type="button">Go</button>
+      </div>
+      <small id="trResult" class="hint-text"></small>
+      <div class="row-btns" style="margin-top:6px;">
+        <button id="btnBtc" class="chip-btn" type="button">₿ BTC Price</button>
+        <button id="btnMakeDocx" class="chip-btn" type="button">New .docx</button>
+        <button id="btnMakePptx" class="chip-btn" type="button">New .pptx</button>
+        <button id="btnWeeklyRep" class="chip-btn" type="button">Weekly Report</button>
+      </div>
+      <small id="toolResult" class="hint-text"></small>
+    </div>
+    <div class="drawer-section">
       <h4>Active & Recent Tasks</h4>
       <ul id="agentsList" class="item-list"></ul>
     </div>
@@ -362,6 +384,10 @@
       <input id="setMonthlyBudget" class="hud-input" type="number" placeholder="Monthly Budget ₹ (0 = off)" />
       <input id="setHaUrl" class="hud-input" type="text" placeholder="Home Assistant URL (optional)" />
       <input id="setHaToken" class="hud-input" type="password" placeholder="Home Assistant Token (optional)" />
+      <input id="setTgToken" class="hud-input" type="password" placeholder="Telegram Bot Token (optional)" />
+      <input id="setTgChatId" class="hud-input" type="text" placeholder="Telegram Allowed Chat ID" />
+      <input id="setEmailAddr" class="hud-input" type="email" placeholder="Email Address (optional)" />
+      <input id="setEmailPass" class="hud-input" type="password" placeholder="Email App Password (DPAPI encrypted)" />
       <small class="hint-text" id="geminiHint">Not configured — rich offline Hinglish engine active.</small>
     </div>
 
@@ -370,6 +396,10 @@
       <label class="toggle-row"><span>Sci-Fi SFX</span><input type="checkbox" id="togSfx" /></label>
       <label class="field-label" for="rngSfxVol">SFX Volume</label>
       <input type="range" id="rngSfxVol" min="0" max="1" step="0.05" value="0.65" />
+      <label class="field-label" for="rngVoiceRate">Voice Speed</label>
+      <input type="range" id="rngVoiceRate" min="0.75" max="1.35" step="0.05" value="1.0" />
+      <label class="field-label" for="rngVoicePitch">Voice Pitch Offset (Hz)</label>
+      <input type="range" id="rngVoicePitch" min="-15" max="15" step="1" value="0" />
       <label class="toggle-row"><span>Voice Output (TTS)</span><input type="checkbox" id="togTts" /></label>
       <label class="toggle-row"><span>Continuous Follow-up Mic</span><input type="checkbox" id="togCont" /></label>
     </div>

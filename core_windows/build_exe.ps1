@@ -19,6 +19,9 @@ python -m PyInstaller `
   --hidden-import "pystray" `
   --hidden-import "segno" `
   --hidden-import "pypdf" `
+  --hidden-import "docx" `
+  --hidden-import "openpyxl" `
+  --hidden-import "pptx" `
   --hidden-import "PIL.Image" `
   --hidden-import "PIL.ImageDraw" `
   --hidden-import "PIL.ImageGrab" `

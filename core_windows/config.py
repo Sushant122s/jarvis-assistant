@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "0.5.0"
+APP_VERSION: str = "1.0.0"
 OTA_REPO: str = "Sushant122s/jarvis-assistant"
 
 MOODS: dict[str, dict[str, str]] = {
@@ -78,6 +78,12 @@ def default_config() -> dict[str, Any]:
         "monthly_budget": 0.0,
         "ha_url": "",
         "ha_token": "",
+        "telegram_bot_token": "",
+        "telegram_chat_id": "",
+        "email_address": "",
+        "email_app_password": "",
+        "email_imap_host": "imap.gmail.com",
+        "email_smtp_host": "smtp.gmail.com",
         "voice_rate_mul": 1.0,
         "voice_pitch_offset": 0,
         "sfx_enabled": True,

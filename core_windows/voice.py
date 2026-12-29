@@ -72,8 +72,21 @@ def synthesize_neural_mp3(text: str, persona: dict[str, Any]) -> dict[str, Any]:
         return {"ok": False, "engine": "fallback", "audio_path": None, "error": "empty_text"}
 
     voice_id = select_voice(persona, clean)
-    rate = str(persona.get("voice_rate", "+0%"))
-    pitch = str(persona.get("voice_pitch", "+0Hz"))
+    base_rate = str(persona.get("voice_rate", "+0%"))
+    base_pitch = str(persona.get("voice_pitch", "+0Hz"))
+    # Apply user custom speed multiplier & pitch offset safely
+    rate_mul = float(persona.get("voice_rate_mul", 1.0) or 1.0)
+    pitch_off = int(persona.get("voice_pitch_offset", 0) or 0)
+    try:
+        r_pct = int(base_rate.replace("%", "").replace("+", "")) + int(round((rate_mul - 1.0) * 100))
+        rate = f"{max(-40, min(50, r_pct)):+d}%"
+    except ValueError:
+        rate = base_rate
+    try:
+        p_hz = int(base_pitch.replace("Hz", "").replace("+", "")) + pitch_off
+        pitch = f"{max(-30, min(30, p_hz)):+d}Hz"
+    except ValueError:
+        pitch = base_pitch
 
     key = hashlib.sha256(f"{voice_id}|{rate}|{pitch}|{clean}".encode("utf-8")).hexdigest()[:20]
     cache_dir = get_cache_dir()

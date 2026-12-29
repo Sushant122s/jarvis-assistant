@@ -127,6 +127,10 @@
     getAlerts: () => (isAndroid ? Promise.resolve({ ok: true, alerts: [] }) : req("GET", "/api/alerts")),
     listHaEntities: () => req("GET", "/api/smarthome/entities"),
     callHaService: (entity_id, action) => req("POST", "/api/smarthome/service", { entity_id, action }),
+    translateText: (text, target) => req("POST", "/api/translate", { text, target }),
+    getCrypto: (coin = "bitcoin", vs = "inr") => req("GET", `/api/research/crypto?coin=${encodeURIComponent(coin)}&vs=${encodeURIComponent(vs)}`),
+    createOfficeDoc: (kind, title, body, bullets = []) => req("POST", "/api/office/create", { kind, title, body, bullets }),
+    weeklyReport: () => req("POST", "/api/life/weekly_report", {}),
 
     // Android-only native helpers
     pairLaptop: (host, pin) => (isAndroid ? nativeCall("pairLaptop", { host, pin }) : Promise.resolve({ ok: false })),

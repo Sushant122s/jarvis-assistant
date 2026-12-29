@@ -158,7 +158,8 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                     .put("persona", p.toJson()).put("reply", r.localReply).put("requires_confirm", false);
         }
 
-        memory.learnFromText(text);
+        boolean incognito = cfg.isIncognito();
+        if (!incognito) memory.learnFromText(text);
         if (!r.mood.equals(cfg.getMood())) {
             cfg.setMood(r.mood);
             p = activePersona();
@@ -240,8 +241,10 @@ public final class MainActivity extends Activity implements SpeechController.Lis
         }
 
         if (reply.isEmpty()) reply = "Done, " + p.honorific + ".";
-        memory.addTurn("user", text, p.mood, r.intent);
-        memory.addTurn("assistant", reply, p.mood, r.intent);
+        if (!incognito) {
+            memory.addTurn("user", text, p.mood, r.intent);
+            memory.addTurn("assistant", reply, p.mood, r.intent);
+        }
 
         JSONObject out = new JSONObject()
                 .put("ok", true)
@@ -312,6 +315,9 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             if (p.has("sfx_volume")) cfg.setSfxVolume((float) p.optDouble("sfx_volume", 0.65));
                             if (p.has("tts_enabled")) cfg.setTtsEnabled(p.optBoolean("tts_enabled"));
                             if (p.has("continuous_listen")) cfg.setContinuousListen(p.optBoolean("continuous_listen"));
+                            if (p.has("incognito_mode")) cfg.setIncognito(p.optBoolean("incognito_mode"));
+                            if (p.has("voice_rate_mul")) cfg.setVoiceRateMul((float) p.optDouble("voice_rate_mul", 1.0));
+                            if (p.has("voice_pitch_mul")) cfg.setVoicePitchMul((float) p.optDouble("voice_pitch_mul", 1.0));
                             if (p.has("gemini_api_key")) {
                                 secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
                                 lastAiStatus = secure.getSecret(KEY_GEMINI).isEmpty() ? "offline_rules" : "gemini_ready";

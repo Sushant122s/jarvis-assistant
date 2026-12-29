@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class Config {
-    public static final String APP_VERSION = "0.5.0";
+    public static final String APP_VERSION = "1.0.0";
     public static final String OTA_REPO = "Sushant122s/jarvis-assistant";
 
     private static final String PREFS_NAME = "jarvis_prefs";
@@ -77,6 +77,15 @@ public final class Config {
 
     public String getLaptopHost() { return prefs.getString("laptop_host", ""); }
     public void setLaptopHost(String h) { prefs.edit().putString("laptop_host", h == null ? "" : h.trim()).apply(); }
+
+    public boolean isIncognito() { return prefs.getBoolean("incognito_mode", false); }
+    public void setIncognito(boolean v) { prefs.edit().putBoolean("incognito_mode", v).apply(); }
+
+    public float getVoiceRateMul() { return prefs.getFloat("voice_rate_mul", 1.0f); }
+    public void setVoiceRateMul(float v) { prefs.edit().putFloat("voice_rate_mul", Math.max(0.7f, Math.min(1.5f, v))).apply(); }
+
+    public float getVoicePitchMul() { return prefs.getFloat("voice_pitch_mul", 1.0f); }
+    public void setVoicePitchMul(float v) { prefs.edit().putFloat("voice_pitch_mul", Math.max(0.7f, Math.min(1.4f, v))).apply(); }
 
     public String getGeminiModel() { return prefs.getString("gemini_model", "gemini-2.5-flash"); }
 }

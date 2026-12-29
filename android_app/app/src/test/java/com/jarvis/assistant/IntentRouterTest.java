@@ -74,6 +74,16 @@ public class IntentRouterTest {
     }
 
     @Test
+    public void v1ActionsRouteCorrectly() {
+        assertEquals("read_notifications", IntentRouter.route("notifications padho", "normal", "phone", boy).actionName);
+        assertEquals("read_screen", IntentRouter.route("screen read", "normal", "phone", boy).actionName);
+        assertEquals("nav_global", IntentRouter.route("back jao", "normal", "phone", boy).actionName);
+        assertEquals("crypto_price", IntentRouter.route("bitcoin price", "normal", "phone", boy).actionName);
+        assertEquals("translate", IntentRouter.route("translate hello to hindi", "normal", "phone", boy).actionName);
+        assertEquals("clipboard_get", IntentRouter.route("clipboard", "normal", "phone", boy).actionName);
+    }
+
+    @Test
     public void callRoutesToConfirmGatedMakeCall() {
         IntentRouter.Route r = IntentRouter.route("call 9876543210", "normal", "phone", boy);
         assertEquals("make_call", r.actionName);

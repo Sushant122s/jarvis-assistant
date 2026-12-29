@@ -150,3 +150,42 @@ def generate_research_report(topic: str) -> dict[str, Any]:
         "report_name": fname,
         "preview": "\n".join(lines[:14]),
     }
+
+
+def fetch_crypto_price(coin_id: str = "bitcoin", vs_currency: str = "inr") -> dict[str, Any]:
+    """Fetch live crypto price via free CoinGecko API (zero key)."""
+    cid = (coin_id or "bitcoin").strip().lower()
+    vs = (vs_currency or "inr").strip().lower()[:5]
+    try:
+        url = f"https://api.coingecko.com/api/v3/simple/price?ids={urllib.parse.quote(cid)}&vs_currencies={urllib.parse.quote(vs)}&include_24hr_change=true"
+        data = _get_json(url)
+        entry = data.get(cid)
+        if not entry or vs not in entry:
+            return {"ok": False, "error": f"Coin '{cid}' not found."}
+        chg = entry.get(f"{vs}_24h_change")
+        return {
+            "ok": True,
+            "coin": cid,
+            "currency": vs.upper(),
+            "price": entry[vs],
+            "change_24h": round(float(chg), 2) if chg is not None else 0.0,
+            "source": "coingecko.com",
+        }
+    except Exception:
+        return {"ok": False, "error": "Crypto price service offline."}
+
+
+def ping_website(url: str) -> dict[str, Any]:
+    """Check if an http/https website is reachable and measure latency."""
+    parsed = urllib.parse.urlparse((url or "").strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return {"ok": False, "error": "Valid http/https URL required."}
+    import time as _t
+    t0 = _t.perf_counter()
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "JarvisPing/1.0"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            ms = int(round((_t.perf_counter() - t0) * 1000))
+            return {"ok": True, "url": url, "status": r.status, "latency_ms": ms}
+    except Exception as exc:
+        return {"ok": False, "url": url, "error": str(exc)[:100]}

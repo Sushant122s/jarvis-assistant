@@ -85,6 +85,13 @@ class LifeStore:
                 source TEXT NOT NULL DEFAULT 'web',
                 created_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS diary (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                entry_date TEXT NOT NULL,
+                mood TEXT NOT NULL DEFAULT 'normal',
+                text TEXT NOT NULL,
+                created_at REAL NOT NULL
+            );
             """
         )
         self._conn.commit()
@@ -371,3 +378,62 @@ class LifeStore:
             lines.append(f'{r["id"]},{r["month"]},{r["category"]},{r["amount"]},"{safe_note}"')
         out_path.write_text("\n".join(lines), encoding="utf-8")
         return out_path
+
+    # --- Personal Diary / Journal & Weekly Productivity Report ---
+    def add_diary(self, text: str, mood: str = "normal") -> dict[str, Any]:
+        clean = (text or "").strip()[:1200]
+        if not clean:
+            raise ValueError("Diary entry cannot be empty")
+        today_s = datetime.date.today().isoformat()
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT INTO diary(entry_date, mood, text, created_at) VALUES(?, ?, ?, ?)",
+                (today_s, mood[:16], clean, time.time()),
+            )
+            self._conn.commit()
+            return dict(self._conn.execute("SELECT * FROM diary WHERE id=?", (cur.lastrowid,)).fetchone())
+
+    def list_diary(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(
+                "SELECT * FROM diary ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()]
+
+    def delete_diary(self, did: int) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM diary WHERE id=?", (int(did),))
+            self._conn.commit()
+            return cur.rowcount > 0
+
+    def detect_schedule_conflicts(self) -> list[dict[str, Any]]:
+        """Flag dates where 2+ pending goals collide on the same due_date."""
+        by_date: dict[str, list[str]] = {}
+        for g in self.list_goals():
+            if not g["done"] and g.get("due_date"):
+                by_date.setdefault(g["due_date"], []).append(g["title"])
+        return [
+            {"date": d, "goals": titles}
+            for d, titles in sorted(by_date.items())
+            if len(titles) >= 2
+        ]
+
+    def generate_weekly_report(self, monthly_budget: float = 0.0) -> dict[str, Any]:
+        goals = self.list_goals()
+        done_goals = sum(1 for g in goals if g["done"])
+        habits = self.list_habits()
+        top_streak = max((int(h["streak"]) for h in habits), default=0)
+        exp = self.expense_summary(monthly_budget)
+        conflicts = self.detect_schedule_conflicts()
+        lines = [
+            f"# Weekly Productivity Report ({datetime.date.today().isoformat()})",
+            f"- **Goals Completed:** {done_goals} / {len(goals)}",
+            f"- **Habits Tracked:** {len(habits)} (Best Streak: {top_streak}d)",
+            f"- **Monthly Expenses:** ₹{exp['total']}" + (f" / ₹{monthly_budget} ({exp['budget_pct']}%)" if monthly_budget > 0 else ""),
+            f"- **Diary Entries:** {len(self.list_diary(100))}",
+            f"- **Schedule Conflicts:** {len(conflicts)}",
+        ]
+        out_dir = get_data_dir() / "reports"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"weekly_report_{datetime.date.today().isoformat()}.md"
+        out.write_text("\n".join(lines), encoding="utf-8")
+        return {"ok": True, "path": str(out), "name": out.name, "summary": "\n".join(lines)}

@@ -32,7 +32,9 @@ public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
             "torch", "open_app", "volume_change", "volume_mute", "system_stats",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
-            "maps_search", "share_text",
+            "maps_search", "share_text", "find_contact", "clipboard_get",
+            "read_notifications", "read_screen", "nav_global", "tap_text",
+            "translate", "crypto_price", "accessibility_settings", "notif_settings",
             "add_note", "list_notes", "add_todo", "list_todos",
             "web_search", "open_url", "get_weather", "get_news", "open_settings",
             "switch_persona", "set_mood", "stop_speaking", "memory_wipe"
@@ -346,7 +348,115 @@ public final class PhoneActions {
                                 true, "Saari phone memory, notes aur history delete kar doon?");
                     }
                     mem.wipeAll();
+                    JarvisNotificationListener.clearAll();
                     return result(true, "Memory wiped clean!", null, false, "");
+                }
+
+                case "find_contact": {
+                    String q = a.optString("name", "").trim();
+                    if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                        return result(false, "Contacts permission required — Settings mein allow karo.", null, false, "");
+                    }
+                    try (android.database.Cursor c = ctx.getContentResolver().query(
+                            android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            new String[]{
+                                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                            },
+                            android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+                            new String[]{"%" + q + "%"},
+                            null)) {
+                        if (c != null && c.moveToFirst()) {
+                            String dn = c.getString(0);
+                            String num = c.getString(1);
+                            return result(true, dn + ": " + num, new JSONObject().put("name", dn).put("number", num), false, "");
+                        }
+                    }
+                    return result(false, "'" + q + "' contact nahi mila.", null, false, "");
+                }
+
+                case "clipboard_get": {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                        CharSequence txt = cm.getPrimaryClip().getItemAt(0).coerceToText(ctx);
+                        String s = txt == null ? "" : txt.toString().trim();
+                        return result(true, s.isEmpty() ? "Clipboard khaali hai." : "Clipboard: " + s, new JSONObject().put("text", s), false, "");
+                    }
+                    return result(true, "Clipboard khaali hai.", null, false, "");
+                }
+
+                case "read_notifications": {
+                    if (!JarvisNotificationListener.isConnected()) {
+                        return result(false, "Notification access OFF hai — Settings mein 'J.A.R.V.I.S. Notifications' enable karo.", null, false, "");
+                    }
+                    java.util.List<String> list = JarvisNotificationListener.getRecent(5);
+                    if (list.isEmpty()) return result(true, "Koi recent notification nahi hai.", null, false, "");
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < list.size(); i++) {
+                        if (i > 0) sb.append(" | ");
+                        sb.append(list.get(i));
+                    }
+                    return result(true, sb.toString(), null, false, "");
+                }
+
+                case "read_screen": {
+                    JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                    if (svc == null) {
+                        return result(false, "Accessibility OFF hai — Settings mein 'J.A.R.V.I.S. Control' enable karo.", null, false, "");
+                    }
+                    String txt = svc.readScreenText(500);
+                    return result(true, txt.isEmpty() ? "Screen text khaali hai." : txt, null, false, "");
+                }
+
+                case "nav_global": {
+                    JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                    if (svc == null) {
+                        return result(false, "Accessibility OFF hai — enable 'J.A.R.V.I.S. Control' first.", null, false, "");
+                    }
+                    String nav = a.optString("nav", "back").toLowerCase();
+                    int code = "home".equals(nav) ? android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
+                            : ("recents".equals(nav) ? android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
+                            : ("notifications".equals(nav) ? android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+                            : android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK));
+                    boolean ok = svc.doGlobal(code);
+                    return result(ok, ok ? nav + " done!" : "Action failed.", null, false, "");
+                }
+
+                case "tap_text": {
+                    JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                    if (svc == null) {
+                        return result(false, "Accessibility OFF hai — enable 'J.A.R.V.I.S. Control' first.", null, false, "");
+                    }
+                    String label = a.optString("label", "").trim();
+                    boolean ok = svc.clickByText(label);
+                    return result(ok, ok ? "'" + label + "' tap kar diya!" : "'" + label + "' screen par nahi mila.", null, false, "");
+                }
+
+                case "accessibility_settings": {
+                    ctx.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return result(true, "Accessibility settings khol di.", null, false, "");
+                }
+
+                case "notif_settings": {
+                    ctx.startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return result(true, "Notification access settings khol di.", null, false, "");
+                }
+
+                case "translate": {
+                    String txt = a.optString("text", "").trim();
+                    String to = a.optString("to", "hi").trim();
+                    String url = "https://api.mymemory.translated.net/get?q=" + URLEncoder.encode(txt, "UTF-8")
+                            + "&langpair=" + URLEncoder.encode(("hi".equals(to) ? "en|hi" : "hi|en"), "UTF-8");
+                    JSONObject resp = httpGetJson(url);
+                    String tr = resp.getJSONObject("responseData").optString("translatedText", "");
+                    return result(!tr.isEmpty(), tr.isEmpty() ? "Translation fail hua." : "Translation: " + tr, null, false, "");
+                }
+
+                case "crypto_price": {
+                    String coin = a.optString("coin", "bitcoin").toLowerCase();
+                    JSONObject resp = httpGetJson("https://api.coingecko.com/api/v3/simple/price?ids=" + coin + "&vs_currencies=inr");
+                    double price = resp.getJSONObject(coin).optDouble("inr", 0);
+                    return result(price > 0, coin.toUpperCase() + ": ₹" + Math.round(price), null, false, "");
                 }
 
                 default:

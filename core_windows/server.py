@@ -21,7 +21,10 @@ from core_windows import (
     agents,
     brain_router,
     config,
+    desktop_auto,
     docs_intel,
+    email_client,
+    office_docs,
     ota,
     persona,
     proactive,
@@ -29,10 +32,14 @@ from core_windows import (
     router,
     security,
     smarthome,
+    translator,
+    vision,
     voice,
 )
 from core_windows.life import LifeStore
 from core_windows.memory import MemoryStore
+from core_windows.scheduler import TaskScheduler
+from core_windows.telegram_bot import TelegramBotBridge
 
 _MAX_BODY_BYTES = 1_048_576  # 1 MB
 _MAX_PIN_FAILS = 5
@@ -84,6 +91,10 @@ def _sanitized_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "monthly_budget": float(cfg.get("monthly_budget", 0.0)),
         "ha_configured": bool(str(cfg.get("ha_url", "")).strip() and str(cfg.get("ha_token", "")).strip()),
         "ha_url": cfg.get("ha_url", ""),
+        "telegram_configured": bool(str(cfg.get("telegram_bot_token", "")).strip() and str(cfg.get("telegram_chat_id", "")).strip()),
+        "telegram_chat_id": cfg.get("telegram_chat_id", ""),
+        "email_configured": bool(str(cfg.get("email_address", "")).strip() and str(cfg.get("email_app_password", "")).strip()),
+        "email_address": cfg.get("email_address", ""),
         "voice_rate_mul": float(cfg.get("voice_rate_mul", 1.0)),
         "voice_pitch_offset": int(cfg.get("voice_pitch_offset", 0)),
         "sfx_enabled": bool(cfg.get("sfx_enabled", True)),
@@ -115,6 +126,14 @@ class JarvisServer(ThreadingHTTPServer):
         self.dry_run = dry_run
         self.memory = memory or MemoryStore()
         self.life = LifeStore()
+        self.scheduler = TaskScheduler()
+        self.telegram = TelegramBotBridge(lambda msg: str(self.handle_chat(msg).get("reply", "Done.")))
+        if not self.dry_run:
+            self.scheduler.start_background(lambda lbl, st: self.life.log_audit("schedule_tick", f"{lbl}: {st}"))
+            tg_tok = security.unprotect_secret(str(self.cfg.get("telegram_bot_token", "")))
+            tg_cid = str(self.cfg.get("telegram_chat_id", "")).strip()
+            if tg_tok and tg_cid:
+                self.telegram.start(tg_tok, tg_cid)
         self.hud_dir = get_hud_dir()
         self.state_lock = threading.RLock()
         self._pin_failures: dict[str, list[float]] = {}
@@ -132,12 +151,15 @@ class JarvisServer(ThreadingHTTPServer):
         self.port = int(self.server_address[1])
 
     def active_persona(self, *, rotate_honorific: bool = False) -> dict[str, Any]:
-        return persona.build_persona(
+        p = persona.build_persona(
             user_gender=self.cfg.get("user_gender", "boy"),
             custom_name=self.cfg.get("custom_assistant_name", ""),
             mood=self.cfg.get("mood", "normal"),
             rotate_honorific=rotate_honorific,
         )
+        p["voice_rate_mul"] = float(self.cfg.get("voice_rate_mul", 1.0))
+        p["voice_pitch_offset"] = int(self.cfg.get("voice_pitch_offset", 0))
+        return p
 
     def is_authorized_remote(self, client_ip: str, auth_header: str) -> bool:
         if _is_loopback(client_ip):
@@ -376,6 +398,14 @@ class JarvisServer(ThreadingHTTPServer):
         except Exception:
             pass
         try:
+            self.telegram.stop()
+        except Exception:
+            pass
+        try:
+            self.scheduler.close()
+        except Exception:
+            pass
+        try:
             self.life.close()
         except Exception:
             pass
@@ -567,6 +597,41 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             self._send_json(200, smarthome.list_entities(ha_url, ha_tok))
             return
 
+        if path == "/api/research/crypto":
+            qs = urllib.parse.parse_qs(parsed.query)
+            coin = qs.get("coin", ["bitcoin"])[0]
+            vs = qs.get("vs", ["inr"])[0]
+            self._send_json(200, research.fetch_crypto_price(coin, vs))
+            return
+
+        if path == "/api/research/ping":
+            qs = urllib.parse.parse_qs(parsed.query)
+            self._send_json(200, research.ping_website(qs.get("url", [""])[0]))
+            return
+
+        if path == "/api/desktop/windows":
+            self._send_json(200, {"ok": True, "windows": desktop_auto.list_open_windows()})
+            return
+
+        if path == "/api/scheduler":
+            self._send_json(200, {"ok": True, "schedules": self.server.scheduler.list_all()})
+            return
+
+        if path == "/api/email/inbox":
+            addr = str(self.server.cfg.get("email_address", ""))
+            pwd = security.unprotect_secret(str(self.server.cfg.get("email_app_password", "")))
+            host = str(self.server.cfg.get("email_imap_host", "imap.gmail.com"))
+            self._send_json(200, email_client.fetch_recent_inbox(addr, pwd, host))
+            return
+
+        if path == "/api/life/diary":
+            self._send_json(200, {"ok": True, "entries": self.server.life.list_diary(), "conflicts": self.server.life.detect_schedule_conflicts()})
+            return
+
+        if path == "/api/telegram/status":
+            self._send_json(200, {"ok": True, "running": self.server.telegram.running, "last_error": self.server.telegram.last_error})
+            return
+
         if path == "/api/pair/qr":
             lan_ip = get_local_lan_ip()
             pair_target = f"{lan_ip}:{self.server.port}"
@@ -720,7 +785,13 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             if "ha_token" in body and isinstance(body["ha_token"], str):
                 raw_k = body["ha_token"].strip()
                 cfg["ha_token"] = security.protect_secret(raw_k) if raw_k else ""
-            for sk in ("ai_provider", "ollama_url", "ollama_model", "groq_model", "openrouter_model", "ha_url"):
+            if "telegram_bot_token" in body and isinstance(body["telegram_bot_token"], str):
+                raw_k = body["telegram_bot_token"].strip()
+                cfg["telegram_bot_token"] = security.protect_secret(raw_k) if raw_k else ""
+            if "email_app_password" in body and isinstance(body["email_app_password"], str):
+                raw_k = body["email_app_password"].strip()
+                cfg["email_app_password"] = security.protect_secret(raw_k) if raw_k else ""
+            for sk in ("ai_provider", "ollama_url", "ollama_model", "groq_model", "openrouter_model", "ha_url", "telegram_chat_id", "email_address", "email_imap_host", "email_smtp_host"):
                 if sk in body and isinstance(body[sk], str):
                     cfg[sk] = body[sk].strip()
             if "incognito_mode" in body:
@@ -921,6 +992,8 @@ class _JarvisHandler(BaseHTTPRequestHandler):
 
         # --- Module 13: Security Center ---
         if path == "/api/security/emergency_stop":
+            desktop_auto.set_emergency_block(True)
+            self.server.telegram.stop()
             cancelled = 0
             for t in self.server.life.list_agent_tasks(30):
                 if t["status"] in ("queued", "running"):
@@ -928,6 +1001,104 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                     cancelled += 1
             self.server.life.log_audit("emergency_stop", f"cancelled_tasks={cancelled}", severity="critical")
             self._send_json(200, {"ok": True, "cancelled_tasks": cancelled})
+            return
+
+        # --- v1.0.0 Translator, Vision, Office Docs, Desktop Auto, Scheduler, Email, Telegram, Diary ---
+        if path == "/api/translate":
+            res = translator.translate_text(str(body.get("text", "")), str(body.get("target", "hi")), str(body.get("source", "auto")))
+            self._send_json(200, res)
+            return
+        if path == "/api/vision/analyze":
+            gem_k = security.unprotect_secret(str(self.server.cfg.get("gemini_api_key", "")))
+            res = vision.analyze_image_vision(
+                Path(str(body.get("path", ""))),
+                str(body.get("prompt", "Describe this image clearly and extract any visible text (OCR).")),
+                gemini_api_key=gem_k,
+                model=str(self.server.cfg.get("gemini_model", "gemini-2.5-flash")),
+            )
+            self._send_json(200, res)
+            return
+        if path == "/api/office/create":
+            kind = str(body.get("kind", "docx")).lower()
+            title = str(body.get("title", "Jarvis Document"))
+            if kind == "docx":
+                res = office_docs.create_docx(title, str(body.get("body", "")), str(body.get("filename", "")))
+            elif kind == "xlsx":
+                raw_rows = body.get("rows") if isinstance(body.get("rows"), list) else [["Item", "Value"]]
+                res = office_docs.create_xlsx(title, raw_rows, str(body.get("filename", "")))
+            elif kind == "pptx":
+                bullets = body.get("bullets") if isinstance(body.get("bullets"), list) else []
+                res = office_docs.create_pptx(title, bullets, str(body.get("filename", "")))
+            else:
+                res = {"ok": False, "error": "kind must be docx, xlsx, or pptx"}
+            self._send_json(200, res)
+            return
+        if path == "/api/office/read":
+            p = Path(str(body.get("path", "")))
+            ext = p.suffix.lower()
+            if ext == ".docx":
+                res = office_docs.read_docx(p)
+            elif ext == ".xlsx":
+                res = office_docs.read_xlsx(p)
+            elif ext == ".pptx":
+                res = office_docs.read_pptx(p)
+            else:
+                res = docs_intel.extract_metadata_and_summary(p)
+            self._send_json(200, res)
+            return
+        if path == "/api/desktop/hotkey":
+            res = desktop_auto.press_hotkey(str(body.get("hotkey", "")), dry_run=self.server.dry_run)
+            self.server.life.log_audit("desktop_hotkey", str(body.get("hotkey", "")))
+            self._send_json(200, res)
+            return
+        if path == "/api/desktop/focus":
+            self._send_json(200, desktop_auto.focus_window(str(body.get("title", "")), dry_run=self.server.dry_run))
+            return
+        if path == "/api/scheduler/add":
+            try:
+                s = self.server.scheduler.add(
+                    str(body.get("kind", "reminder")),
+                    str(body.get("label", "Reminder")),
+                    str(body.get("target", "")),
+                    int(body.get("interval_minutes", 60)),
+                )
+                self._send_json(200, {"ok": True, "schedule": s})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/email/send":
+            addr = str(self.server.cfg.get("email_address", ""))
+            pwd = security.unprotect_secret(str(self.server.cfg.get("email_app_password", "")))
+            host = str(self.server.cfg.get("email_smtp_host", "smtp.gmail.com"))
+            res = email_client.send_email_tls(
+                addr, pwd, str(body.get("to", "")), str(body.get("subject", "")), str(body.get("body", "")),
+                host, confirmed=bool(body.get("confirmed", False)),
+            )
+            if res.get("ok"):
+                self.server.life.log_audit("email_sent", f"to={body.get('to')}")
+            self._send_json(200, res)
+            return
+        if path == "/api/life/diary":
+            try:
+                d = self.server.life.add_diary(str(body.get("text", "")), str(body.get("mood", "normal")))
+                self._send_json(200, {"ok": True, "entry": d})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/life/weekly_report":
+            res = self.server.life.generate_weekly_report(float(self.server.cfg.get("monthly_budget", 0.0)))
+            self._send_json(200, res)
+            return
+        if path == "/api/telegram/toggle":
+            want = bool(body.get("enabled", False))
+            if want:
+                tok = security.unprotect_secret(str(self.server.cfg.get("telegram_bot_token", "")))
+                cid = str(self.server.cfg.get("telegram_chat_id", "")).strip()
+                res = self.server.telegram.start(tok, cid)
+                self._send_json(200, res)
+            else:
+                self.server.telegram.stop()
+                self._send_json(200, {"ok": True, "running": False})
             return
         if path == "/api/security/backup":
             bundle = {
@@ -990,6 +1161,12 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                 ok = self.server.life.delete_birthday(rid)
             elif kind == "shopping":
                 ok = self.server.life.delete_shopping(rid)
+            elif kind == "diary":
+                ok = self.server.life.delete_diary(rid)
+            self._send_json(200, {"ok": ok})
+            return
+        if len(parts) == 3 and parts[:2] == ["api", "scheduler"]:
+            ok = self.server.scheduler.delete(int(parts[2]))
             self._send_json(200, {"ok": ok})
             return
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})

@@ -361,6 +361,42 @@ public final class IntentRouter {
             actName = "maps_search";
             actArgs = args("query", place);
         }
+        // Accessibility / Notification / Contacts / Translate / Crypto / Clipboard
+        else if (lower.matches(".*\\b(notifications?|notif)\\s*(padho|read|batao|dikhao|check)?\\b.*")) {
+            actName = "read_notifications";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(screen)\\s*(padho|read|batao|kya hai)\\b.*")) {
+            actName = "read_screen";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(back jao|go back|peeche jao)\\b.*")) {
+            actName = "nav_global";
+            actArgs = args("nav", "back");
+        } else if (lower.matches(".*\\b(home jao|go home|home screen)\\b.*")) {
+            actName = "nav_global";
+            actArgs = args("nav", "home");
+        } else if (lower.matches(".*\\b(recent apps|recents)\\b.*")) {
+            actName = "nav_global";
+            actArgs = args("nav", "recents");
+        } else if (lower.matches(".*\\b(clipboard|kya copy)\\b.*")) {
+            actName = "clipboard_get";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(bitcoin|btc|crypto)\\s*(price|rate|kitna)?\\b.*")) {
+            actName = "crypto_price";
+            actArgs = args("coin", "bitcoin");
+        } else if (lower.matches(".*\\b(ethereum|eth)\\s*(price|rate|kitna)?\\b.*")) {
+            actName = "crypto_price";
+            actArgs = args("coin", "ethereum");
+        } else if (lower.startsWith("translate ")) {
+            String rest = text.substring(10).trim();
+            String to = rest.toLowerCase().contains("english") ? "en" : "hi";
+            String cleanTr = rest.replaceAll("(?i)\\b(to|in|mein)\\s*(hindi|english)\\b", "").trim();
+            actName = "translate";
+            actArgs = args("text", cleanTr, "to", to);
+        } else if (lower.matches(".*\\b(contact|number batao)\\b.*")) {
+            String cname = text.replaceAll("(?i)\\b(contact|ka|ki|number|batao|dhundho|search|find|phone)\\b", " ").replaceAll("\\s+", " ").trim();
+            actName = "find_contact";
+            actArgs = args("name", cname);
+        }
         // Settings subsections
         else if (lower.matches(".*\\b(wifi|wi-fi)\\s*(settings|setting|kholo|open|on|off)?\\b.*")) {
             actName = "open_settings";
