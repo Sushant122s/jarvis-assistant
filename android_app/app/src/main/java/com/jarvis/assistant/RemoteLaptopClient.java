@@ -10,12 +10,66 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import org.json.JSONObject;
 
 /**
- * Wi-Fi remote link client to paired Windows Jarvis.exe (persistent revocable Bearer token).
+ * Wi-Fi remote link client to paired Windows Jarvis.exe (persistent revocable Bearer token + replay headers).
  */
 public final class RemoteLaptopClient {
+    private static final SecureRandom RNG = new SecureRandom();
+
+    /** Generate a 128-bit cryptographic nonce (32 lowercase hex chars) for replay protection. */
+    public static String generateNonce() {
+        byte[] buf = new byte[16];
+        RNG.nextBytes(buf);
+        StringBuilder sb = new StringBuilder(32);
+        for (byte b : buf) sb.append(String.format("%02x", b & 0xff));
+        return sb.toString();
+    }
+
+    private static void applyAuthAndReplayHeaders(HttpURLConnection conn, String token) {
+        if (token != null && !token.isEmpty()) {
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setRequestProperty("X-Jarvis-Timestamp", String.valueOf(System.currentTimeMillis() / 1000L));
+            conn.setRequestProperty("X-Jarvis-Nonce", generateNonce());
+        }
+    }
+
+    /** Lightweight connection diagnostic hitting /api/health and measuring RTT latency. */
+    public static JSONObject ping(String host, String token) {
+        JSONObject out = new JSONObject();
+        try {
+            String base = normalizeBase(host);
+            if (base.isEmpty()) return out.put("ok", false).put("error", "Laptop host not configured");
+            if (!isAllowedLanHost(base)) return out.put("ok", false).put("error", "Disallowed host");
+            long t0 = System.currentTimeMillis();
+            HttpURLConnection conn = (HttpURLConnection) new URL(base + "/api/health").openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
+            applyAuthAndReplayHeaders(conn, token);
+            int code = conn.getResponseCode();
+            long rtt = Math.max(0, System.currentTimeMillis() - t0);
+            InputStream stream = code >= 200 && code < 400 ? conn.getInputStream() : conn.getErrorStream();
+            StringBuilder sb = new StringBuilder();
+            if (stream != null) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                }
+            }
+            conn.disconnect();
+            JSONObject resp = sb.length() > 0 ? new JSONObject(sb.toString()) : new JSONObject();
+            return out.put("ok", code == 200)
+                    .put("http_status", code)
+                    .put("latency_ms", rtt)
+                    .put("version", resp.optString("version", ""));
+        } catch (Exception exc) {
+            try { return out.put("ok", false).put("error", "Laptop unreachable"); }
+            catch (Exception ignored) { return out; }
+        }
+    }
     /** Allow only RFC1918 private LAN IPs or loopback/local hostnames for unencrypted home pairing. */
     public static boolean isAllowedLanHost(String host) {
         if (host == null) return false;
@@ -108,7 +162,7 @@ public final class RemoteLaptopClient {
             conn.setConnectTimeout(2500);
             conn.setReadTimeout(7000);
             conn.setRequestProperty("Content-Type", "application/json");
-            conn.setRequestProperty("Authorization", "Bearer " + token);
+            applyAuthAndReplayHeaders(conn, token);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(new JSONObject().put("text", text).toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -136,7 +190,7 @@ public final class RemoteLaptopClient {
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(9000);
         conn.setRequestProperty("Content-Type", "application/json");
-        if (token != null && !token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
+        applyAuthAndReplayHeaders(conn, token);
         try (OutputStream os = conn.getOutputStream()) {
             os.write(body.toString().getBytes(StandardCharsets.UTF_8));
         }

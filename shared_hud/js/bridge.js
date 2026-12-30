@@ -154,6 +154,7 @@
     // Android-only native helpers
     pairLaptop: (host, pin) => (isAndroid ? nativeCall("pairLaptop", { host, pin }) : Promise.resolve({ ok: false })),
     unpairLaptop: () => (isAndroid ? nativeCall("unpairLaptop") : Promise.resolve({ ok: true })),
+    pingLaptop: () => (isAndroid ? nativeCall("pingLaptop") : Promise.resolve({ ok: true, latency_ms: 0 })),
     startBgMode: () => (isAndroid ? nativeCall("startBgMode") : Promise.resolve({ ok: false })),
     stopBgMode: () => (isAndroid ? nativeCall("stopBgMode") : Promise.resolve({ ok: true })),
     openAccessibilitySettings: () => (isAndroid ? nativeCall("openAccessibilitySettings") : Promise.resolve({ ok: false })),

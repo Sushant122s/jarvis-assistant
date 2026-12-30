@@ -441,6 +441,9 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             secure.putSecret(KEY_LAPTOP_TOKEN, "");
                             res = new JSONObject().put("ok", true);
                             break;
+                        case "pingLaptop":
+                            res = RemoteLaptopClient.ping(cfg.getLaptopHost(), secure.getSecret(KEY_LAPTOP_TOKEN));
+                            break;
                         case "syncNow": {
                             String host = cfg.getLaptopHost();
                             String tok = secure.getSecret(KEY_LAPTOP_TOKEN);

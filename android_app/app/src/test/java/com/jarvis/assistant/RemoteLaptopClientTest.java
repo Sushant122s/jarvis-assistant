@@ -17,4 +17,20 @@ public class RemoteLaptopClientTest {
         assertFalse(RemoteLaptopClient.isAllowedLanHost("8.8.8.8:8765"));
         assertFalse(RemoteLaptopClient.isAllowedLanHost(""));
     }
+
+    @Test
+    public void generateNonceIsUnique32CharHex() {
+        String n1 = RemoteLaptopClient.generateNonce();
+        String n2 = RemoteLaptopClient.generateNonce();
+        assertEquals(32, n1.length());
+        assertEquals(32, n2.length());
+        assertTrue(n1.matches("^[0-9a-f]{32}$"));
+        assertNotEquals(n1, n2);
+    }
+
+    @Test
+    public void pingRejectsEmptyAndDisallowedHostSafely() {
+        assertFalse(RemoteLaptopClient.ping("", "tok").optBoolean("ok", true));
+        assertFalse(RemoteLaptopClient.ping("http://evil.example.com:8765", "tok").optBoolean("ok", true));
+    }
 }
