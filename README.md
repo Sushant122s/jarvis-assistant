@@ -15,7 +15,7 @@ A lightweight, **₹0 free-only** Iron Man–style personal assistant for **Wind
   - Full view, edit, delete, JSON export/import, and confirm-gated wipe.
 - **Safe System Powers**
   - **Windows (`Jarvis.exe`):** Apps open/close, volume/media, screenshot preview, CPU/RAM/Disk/Battery stats, folders/file search, clipboard, timers, Open-Meteo weather, RSS news, web search, and confirm-gated power actions (`sleep`/`restart`/`shutdown`).
-  - **Android (`Jarvis-Android-v2.2.0.apk`):** Clean Stark Minimal HUD (shows user's own name in header), **Neutral/Boy/Girl onboarding (never guesses Sir/Ma'am)**, **Gemini `3.5-flash-lite` editable Model Name + Key + Test Connection + auto plain-text retry**, **multi-step `open_app_and_do` / `search_in_app` / YouTube play**, **structured screen reader**, **bilingual `hi-IN`/`en-IN` STT**, dynamic ALL-apps launcher, **Calendar add/list, SMS inbox reader, File/Photo search, QR/OCR scanner hook, Biometric/Device Lock**, Background Voice Service + Floating Orb, Accessibility in-app control, and Wi-Fi + PIN remote laptop link.
+  - **Android (`Jarvis-Android-v2.3.0.apk`):** Clean Stark Minimal HUD (shows user's own name in header + Eco Mode), **Neutral/Boy/Girl onboarding (never guesses Sir/Ma'am)**, **Gemini `3.5-flash-lite` editable Model Name + Key + Test Connection + auto plain-text retry**, **multi-step `open_app_and_do` / `search_in_app` / YouTube play**, **`device_info` / `media_control` / `share_text`**, **structured screen reader**, **bilingual `hi-IN`/`en-IN` STT**, dynamic ALL-apps launcher, **Calendar add/list, SMS inbox reader, File/Photo search, QR/OCR scanner hook, Biometric/Device Lock**, Battery-aware Background Voice Service + Floating Orb, Accessibility in-app control, and Wi-Fi + PIN + replay-protected remote laptop link (`Test Link` RTT ping).
 - **Optional Smart AI Brain:** Add your own **free Gemini API key** inside **⚙ Settings → AI Brain** (stored locally / encrypted in Android Keystore — never hardcoded or committed to Git). *Note: free tier has rate limits.*
 - **OTA Update Foundation:** Dormant until you publish a public GitHub repo. Uses `latest.json` + HTTPS-only download + mandatory **SHA-256 verification** before updating.
 
@@ -29,8 +29,8 @@ A lightweight, **₹0 free-only** Iron Man–style personal assistant for **Wind
 3. Press **`Ctrl+Space`** anytime to summon the HUD; tap the Arc Reactor or mic to speak, **`Esc` / Stop** to interrupt.
 4. Close the window to keep Jarvis running in the system tray (right-click tray → **Quit Jarvis** to exit).
 
-### Android (`Jarvis-Android-v2.2.0.apk`)
-1. Copy `dist\android\Jarvis-Android-v2.2.0.apk` to your Android 8.0+ phone and install (or run `adb install dist\android\Jarvis-Android-v2.2.0.apk`).
+### Android (`Jarvis-Android-v2.3.0.apk`)
+1. Copy `dist\android\Jarvis-Android-v2.3.0.apk` to your Android 8.0+ phone and install (or run `adb install dist\android\Jarvis-Android-v2.3.0.apk`).
 2. To control your laptop over home Wi-Fi:
    - On Windows: **⚙ Settings → Enable LAN Remote Mode**, set a **6-digit PIN**, and **Save Settings**.
    - On Android: **⚙ Settings → Pair with Windows Laptop**, enter the laptop's `IP:port` and **6-digit PIN**, then tap **Pair Laptop**.

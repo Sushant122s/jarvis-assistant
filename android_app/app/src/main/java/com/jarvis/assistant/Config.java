@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class Config {
-    public static final String APP_VERSION = "2.2.0";
+    public static final String APP_VERSION = "2.3.0";
     public static final String DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
     public static final String OTA_REPO = "Sushant122s/jarvis-assistant";
 
