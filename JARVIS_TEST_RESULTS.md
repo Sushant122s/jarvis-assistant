@@ -82,6 +82,19 @@
 
 ---
 
+## 2g. `v2.5.0` Release Package Verification (`VERSION=2.5.0`, `versionCode=15`, `source_commit=c75f5b6`)
+
+| Suite / Artifact | Status | Exact Evidence |
+| --- | --- | --- |
+| Python unit test suite (`tests/`) | `VERIFIED` | `Ran 86 tests in 13.602s — OK` (`PY_EXIT=0`, includes `test_version_sync.py`) |
+| Android `:app:syncSharedHud :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon` | `VERIFIED` | `BUILD SUCCESSFUL in 2m 34s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=43 failures=0 errors=0 skipped=0`, `LINT: errors=0 warnings=40` |
+| Signed Android APK (`dist/android/Jarvis-Android-v2.5.0.apk`) | `VERIFIED` | `124,426 B`, SHA-256 `20511E97A86815265A529BFF1FD6F6301F0678CBFEF91FDF658FF663DECD392A`, signer `CN=Jarvis Local, O=Personal, C=IN` (`7af5145c2b9e623f2c7008d29caa19b18c03cb28380b73cf5a05c955329a3fc0`) |
+| Windows `dist/Jarvis/Jarvis.exe` (`v2.5.0`) | `VERIFIED` | `BUILD_EXE_EXIT=0`, SHA-256 `BD8789D7363D925843B251FCC8581AE4F5656E76D4BC87D1311D3CDCD5721E0C`, smoke test `HEALTH=2.5.0 PROCS_OK=True PLAN_ACTION=make_call PLAN_CONFIRM=True` |
+| Windows Release Zip (`dist/release/Jarvis-Windows-v2.5.0.zip`) | `VERIFIED` | `28,891,028 B`, SHA-256 `46e601c8fb565f09c9256dbaea42c49d479ba21e165599f377053dd14252dfda` |
+| OTA Manifest (`dist/release/latest.json`) | `VERIFIED` | `LATEST_JSON_BOM=False`, `source_commit=c75f5b67a874748012df96eee0075acf36c4948a`, HTTPS URLs & SHA-256 match `SHA256SUMS.txt` |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |

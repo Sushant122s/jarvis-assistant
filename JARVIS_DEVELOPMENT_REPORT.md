@@ -98,7 +98,15 @@
 - **Tests Added:** `test_security_p2.test_device_token_expiry_and_rotation` (migration + TTL + rotation + HTTP endpoint) and `OtaUpdaterTest.{manifestIntegrityAndAntiRollbackEnforced,ecdsaManifestSignatureVerificationWorks}`.
 - **Verified Counts:** Python `86/86 OK` (`19.210s`), Android JUnit `43/43` (`0` failures/errors/skipped), Lint `errors=0 warnings=40`.
 
-## 9. Known Issues & Next Recommended Phase
-- **`REL-001` (Owner Action):** Push `master` from an interactive terminal (`git push origin master`) so GitHub Actions CI runs and releases can tag the real commits.
-- **Remaining Security Upgrades:** Self-signed TLS cert pinning on home LAN HTTP pairing (`SEC-002`) and pinning the release ECDSA public key in `OtaUpdater` / `ota.py` once release-signing keypair is generated offline (`SEC-003`).
-- **Next Recommended Step:** Package **`v2.5.0`** (shipping Phase E priority-app intents + Phase H security hardening) or run physical-device QA on Vivo V2321.
+## 9. Release `v2.5.0` Packaging (Completed Locally)
+- Bumped authoritative `VERSION` to `2.5.0`, Android `versionCode` to `15`, `Config.APP_VERSION` to `2.5.0`, `README.md`, `tests/test_config.py`, and `tests/test_server.py`.
+- Rebuilt & verified both release artifacts from `c75f5b6`:
+  - `dist/android/Jarvis-Android-v2.5.0.apk` (`124,426 B`, SHA-256 `20511e97a86815265a529bff1fd6f6301f0678cbfef91fdf658ff663decd392a`, signed with permanent key `7af5145c...3fc0`).
+  - `dist/release/Jarvis-Windows-v2.5.0.zip` (`28,891,028 B`, SHA-256 `46e601c8fb565f09c9256dbaea42c49d479ba21e165599f377053dd14252dfda`, exe SHA-256 `BD8789D7...1E0C`).
+  - `dist/release/latest.json` (`LATEST_JSON_BOM=False`) & `dist/release/SHA256SUMS.txt`.
+- **Skipped remote tag/release upload intentionally until `origin/master` is pushed** so GitHub does not create another tag pointing to `99ac8f5` (`v0.4.0`).
+
+## 10. Known Issues & Next Recommended Step
+- **`REL-001` (Owner Action):** Run `git push origin master` from an interactive terminal to sync `origin/master` (currently `99ac8f5`), trigger GitHub Actions CI, and then publish `dist\release\*` as `v2.5.0`.
+- **Physical Device QA:** Connect Vivo V2321 via USB and run `adb install -r dist\android\Jarvis-Android-v2.5.0.apk` to test the 5-tab HUD, clarifications, brightness, duplicate contacts, and Spotify/email/Telegram/Gallery/Instagram intents live.
+- **Remaining Security Upgrades:** Self-signed TLS cert pinning on home LAN HTTP pairing (`SEC-002`) and pinning a release ECDSA public key once an offline signing keypair is generated (`SEC-003`).
