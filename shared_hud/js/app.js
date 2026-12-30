@@ -20,7 +20,10 @@
   let onboardGender = "unknown";
   let bootDone = false;
   let activeTarget = "phone"; // Android only: "phone" | "laptop"
+  let activeTab = "home";
   let pendingOta = null;
+  let chatHistoryCount = 0;
+  const recentMessages = [];
 
   const PHONE_COMMANDS = [
     ["🔦 Torch ON", "torch on"],
@@ -31,6 +34,8 @@
     ["📸 Camera", "camera kholo"],
     ["⏰ Alarm 7 AM", "alarm 7 am lagao"],
     ["🗺 Maps", "maps kholo"],
+    ["ℹ Device Info", "device info"],
+    ["⏯ Media Play/Pause", "media play pause"],
     ["🔔 Notifications", "notifications padho"],
     ["👁 Read Screen", "screen padho"],
     ["📜 Scroll Down", "scroll down"],
@@ -67,16 +72,51 @@
     ["⏻ Shutdown", "shutdown laptop", true],
   ];
 
+  function switchTab(name) {
+    const allowed = new Set(["home", "chat", "control", "tasks", "settings"]);
+    const target = allowed.has(name) ? name : "home";
+    activeTab = target;
+    const idMap = {
+      home: "tabHome",
+      chat: "tabChat",
+      control: "tabControl",
+      tasks: "tabTasks",
+      settings: "tabSettings",
+    };
+    document.querySelectorAll(".tab-view").forEach((v) => v.classList.remove("active"));
+    $(idMap[target])?.classList.add("active");
+    document.querySelectorAll(".nav-tab").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tab === target);
+    });
+    const dock = $("cmdDock");
+    if (dock) dock.classList.toggle("hidden", target !== "home" && target !== "chat");
+    if (target === "home" && reactor) {
+      setTimeout(() => reactor.resize(), 40);
+    }
+    if (target === "control") renderPalette();
+    if (target === "tasks" || target === "settings") refreshState();
+  }
+
   function renderPalette() {
-    const grid = $("paletteGrid");
+    const grid = $("controlGrid");
     if (!grid) return;
     grid.innerHTML = "";
     const paired = Boolean(state?.settings?.laptop_paired);
     let items;
     if (bridge.isAndroid) {
       items = (activeTarget === "laptop" && paired) ? LAPTOP_COMMANDS : PHONE_COMMANDS;
+      if ($("controlPlatformBadge")) {
+        $("controlPlatformBadge").textContent = (activeTarget === "laptop" && paired) ? "LAPTOP" : "ANDROID";
+      }
+      if ($("controlPlatformSub")) {
+        $("controlPlatformSub").textContent = (activeTarget === "laptop" && paired)
+          ? "Sending authorized commands to paired laptop"
+          : "Direct actions supported on your phone";
+      }
     } else {
       items = LAPTOP_COMMANDS;
+      if ($("controlPlatformBadge")) $("controlPlatformBadge").textContent = "WINDOWS";
+      if ($("controlPlatformSub")) $("controlPlatformSub").textContent = "Allowlisted desktop actions & controls";
     }
     items.forEach(([label, cmd, isDanger]) => {
       const b = document.createElement("button");
@@ -85,8 +125,8 @@
       b.textContent = label;
       b.onclick = () => {
         sfx.click();
-        closeAllDrawers();
-        sendCommand(cmd, false);
+        switchTab("home");
+        sendCommand(cmd, false, true);
       };
       grid.appendChild(b);
     });
@@ -131,9 +171,13 @@
 
   function setReactorState(mode) {
     if (reactor) reactor.setState(mode);
-    $("statePill").textContent = mode.toUpperCase();
-    $("btnMic").classList.toggle("listening", mode === "listening");
-    $("btnStop").classList.toggle("hidden", mode !== "speaking");
+    const pill = $("statePill");
+    if (pill) {
+      pill.textContent = mode.toUpperCase();
+      pill.dataset.state = mode;
+    }
+    $("btnMic")?.classList.toggle("listening", mode === "listening");
+    $("btnStop")?.classList.toggle("hidden", mode !== "speaking");
   }
 
   function applyPersona(p) {
@@ -146,12 +190,29 @@
 
   function appendMsg(role, text) {
     const feed = $("chatFeed");
-    const div = document.createElement("div");
-    div.className = `msg ${role}`;
-    div.textContent = text;
-    feed.appendChild(div);
-    while (feed.children.length > 24) feed.firstChild.remove();
-    feed.scrollTop = feed.scrollHeight;
+    if (feed) {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      div.textContent = text;
+      feed.appendChild(div);
+      while (feed.children.length > 60) feed.firstChild.remove();
+      feed.scrollTop = feed.scrollHeight;
+    }
+    chatHistoryCount += 1;
+    if ($("chatCount")) $("chatCount").textContent = `${chatHistoryCount} msg${chatHistoryCount === 1 ? "" : "s"}`;
+
+    recentMessages.push({ role, text });
+    if (recentMessages.length > 2) recentMessages.shift();
+    const rec = $("recentLines");
+    if (rec) {
+      rec.innerHTML = "";
+      recentMessages.forEach((m) => {
+        const line = document.createElement("div");
+        line.className = `recent-line ${m.role}`;
+        line.textContent = `${m.role === "user" ? "You: " : ""}${m.text}`;
+        rec.appendChild(line);
+      });
+    }
   }
 
   function setCaption(text) {
@@ -182,14 +243,19 @@
   // --- Drawers & Modals ---
   function openDrawer(id) {
     sfx.click();
+    if (id === "settingsDrawer") { switchTab("settings"); return; }
+    if (id === "memoryDrawer") { switchTab("tasks"); return; }
+    if (id === "paletteDrawer") { switchTab("control"); return; }
     closeAllDrawers();
+    const target = $(id);
+    if (!target) return;
     $("drawerBackdrop").classList.remove("hidden");
-    $(id).classList.remove("hidden");
+    target.classList.remove("hidden");
   }
 
   function closeAllDrawers() {
     $("drawerBackdrop").classList.add("hidden");
-    ["paletteDrawer", "memoryDrawer", "settingsDrawer", "lifeDrawer", "agentsDrawer", "securityDrawer"].forEach((id) => {
+    ["lifeDrawer", "agentsDrawer", "securityDrawer"].forEach((id) => {
       const el = $(id);
       if (el) el.classList.add("hidden");
     });
@@ -656,16 +722,17 @@
   }
 
   // --- Send Command / Chat ---
-  async function sendCommand(text, fromVoice = false) {
+  async function sendCommand(text, fromVoice = false, isAction = false) {
     const clean = (text || "").trim();
     if (!clean) return;
     $("cmdInput").value = "";
     appendMsg("user", clean);
-    setReactorState("thinking");
+    setReactorState(isAction ? "executing" : "thinking");
     reactor?.pulse();
 
     try {
       const res = await bridge.chat(clean, activeTarget);
+      if (res.action_result) setReactorState("executing");
       const prevMood = state?.persona?.mood;
       if (res.persona) applyPersona(res.persona);
       if (prevMood && res.persona?.mood && prevMood !== res.persona.mood) {
@@ -789,8 +856,19 @@
       }
     });
 
-    // AI status pill opens Settings directly
-    $("aiStatusPill")?.addEventListener("click", () => { openDrawer("settingsDrawer"); refreshState(); });
+    // AI status pill opens Settings tab directly
+    $("aiStatusPill")?.addEventListener("click", () => switchTab("settings"));
+    // 5-Tab Bottom Navigation Bar
+    document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        sfx.click();
+        switchTab(tabBtn.dataset.tab);
+      });
+    });
+    $("homeRecentPreview")?.addEventListener("click", () => {
+      sfx.click();
+      switchTab("chat");
+    });
     // Gemini model quick-pick chips
     document.querySelectorAll("[data-model]").forEach((b) => {
       b.addEventListener("click", () => {
@@ -830,10 +908,7 @@
       });
     });
 
-    // Drawers
-    $("btnPalette").addEventListener("click", () => { renderPalette(); openDrawer("paletteDrawer"); });
-    $("btnMemory").addEventListener("click", () => { openDrawer("memoryDrawer"); refreshState(); });
-    $("btnSettings").addEventListener("click", () => { openDrawer("settingsDrawer"); refreshState(); });
+    // Drawers (secondary Windows suites)
     if ($("btnLife")) $("btnLife").addEventListener("click", () => { openDrawer("lifeDrawer"); refreshLife(); });
     if ($("btnAgents")) $("btnAgents").addEventListener("click", () => { openDrawer("agentsDrawer"); refreshAgentsAndReports(); });
     if ($("btnSecurity")) $("btnSecurity").addEventListener("click", () => { openDrawer("securityDrawer"); refreshSecurity(); });
@@ -1275,8 +1350,9 @@
       }
     });
 
-    // Android-only UI setup: hide Windows-only Life/Agents/Security drawers so zero dead buttons exist!
+    // Android-only UI setup: hide Windows-only Life/Agents/Security suites so zero dead buttons exist!
     if (bridge.isAndroid) {
+      $("winControlHub")?.classList.add("hidden");
       $("btnLife")?.classList.add("hidden");
       $("btnAgents")?.classList.add("hidden");
       $("btnSecurity")?.classList.add("hidden");
@@ -1339,11 +1415,6 @@
         renderPalette();
         toast(`Target switched to ${activeTarget.toUpperCase()}`);
       });
-
-      const qBar = $("quickBar");
-      if (qBar) {
-        qBar.innerHTML = "";
-      }
 
       $("btnPairLaptop").addEventListener("click", async () => {
         const host = $("pairHost").value.trim();

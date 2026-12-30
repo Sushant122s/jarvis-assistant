@@ -3,27 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>J.A.R.V.I.S. / F.R.I.D.A.Y. — Aura HUD</title>
+  <title>J.A.R.V.I.S. / F.R.I.D.A.Y. — Personal AI Companion</title>
   <link rel="stylesheet" href="css/hud.css" />
 </head>
 <body>
-  <!-- Ambient Aura Grid & Scanline Backdrop -->
+  <!-- Subtle Midnight-Navy Ambient Backdrop -->
   <div class="bg-grid" aria-hidden="true"></div>
   <div class="bg-radial" aria-hidden="true"></div>
   <div class="scanlines" aria-hidden="true"></div>
-
-  <!-- Corner Tactical Brackets -->
-  <div class="bracket tl" aria-hidden="true"></div>
-  <div class="bracket tr" aria-hidden="true"></div>
-  <div class="bracket bl" aria-hidden="true"></div>
-  <div class="bracket br" aria-hidden="true"></div>
 
   <!-- Cinematic Boot Sequence Overlay -->
   <div id="bootOverlay" class="boot-overlay" role="dialog" aria-label="System boot sequence">
     <div class="boot-inner">
       <div class="boot-ring"></div>
-      <div class="boot-kicker">STARK-CLASS NEURAL INTERFACE</div>
-      <h1 id="bootName" class="boot-title">F.R.I.D.A.Y.</h1>
+      <div class="boot-kicker">PERSONAL AI OPERATING COMPANION</div>
+      <h1 id="bootName" class="boot-title">J.A.R.V.I.S.</h1>
       <div class="boot-sub" id="bootSub">INITIALIZING CORE MATRIX...</div>
       <div class="boot-bar"><div class="boot-bar-fill" id="bootBarFill"></div></div>
       <div class="boot-hint">Tap anywhere or press any key to enter</div>
@@ -37,7 +31,7 @@
       <h2 class="onboard-title">Choose Your Persona</h2>
       <p class="onboard-sub">Apna profile chuno — assistant ka naam, real voice, aur aura apne aap set ho jayega.</p>
 
-      <div class="gender-grid" style="grid-template-columns:1fr 1fr 1fr;">
+      <div class="gender-grid">
         <button type="button" class="persona-choice" data-gender="boy" id="pickBoy">
           <span class="choice-icon">⚡</span>
           <strong>Boy / Male</strong>
@@ -67,9 +61,9 @@
     </div>
   </div>
 
-  <!-- Main HUD Shell -->
+  <!-- Main 5-Tab Application Shell -->
   <div class="hud-shell">
-    <!-- Top Telemetry Bar -->
+    <!-- Clean Top Status Header -->
     <header class="topbar">
       <div class="brand">
         <span class="status-dot" id="onlineDot"></span>
@@ -81,12 +75,6 @@
         <button type="button" id="targetSwitch" class="target-switch hidden" title="Switch command target">📱 PHONE</button>
         <span id="topBattery" class="meta-chip">BAT --%</span>
         <span id="topClock" class="meta-chip clock">--:--</span>
-        <button type="button" class="icon-btn" id="btnLife" title="Life Hub">📋</button>
-        <button type="button" class="icon-btn" id="btnAgents" title="Agents & Research">🤖</button>
-        <button type="button" class="icon-btn" id="btnSecurity" title="Security & Alerts">🛡<span id="alertCount" class="badge-dot hidden">0</span></button>
-        <button type="button" class="icon-btn" id="btnPalette" title="Command Palette">⌘</button>
-        <button type="button" class="icon-btn" id="btnMemory" title="Memory & Notes">🧠</button>
-        <button type="button" class="icon-btn" id="btnSettings" title="Settings & Diagnostics">⚙</button>
       </div>
     </header>
 
@@ -99,114 +87,314 @@
       </div>
     </div>
 
-    <!-- Center Stage -->
-    <main class="stage">
-      <!-- Left Telemetry Column -->
-      <aside class="telemetry-col left">
-        <div class="gauge-card">
-          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gCpu" cx="40" cy="40" r="32"/></svg><span id="vCpu">--%</span></div>
-          <label>CPU</label>
-        </div>
-        <div class="gauge-card">
-          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gRam" cx="40" cy="40" r="32"/></svg><span id="vRam">--%</span></div>
-          <label>RAM</label>
-        </div>
-      </aside>
+    <!-- Primary 5-Tab Stage -->
+    <main class="tab-stage">
+      <!-- TAB 1: HOME -->
+      <section id="tabHome" class="tab-view active" aria-label="Home">
+        <div class="home-layout">
+          <div class="home-center">
+            <div class="reactor-wrap" id="reactorTrigger" role="button" tabindex="0" aria-label="Tap to speak or stop">
+              <canvas id="reactorCanvas"></canvas>
+              <div class="reactor-state-pill" id="statePill" data-state="idle">IDLE</div>
+            </div>
+            <div class="caption-box">
+              <p id="liveCaption" class="live-caption">"Ready hoon — kuch bolke try karo."</p>
+            </div>
+            <div class="telemetry-strip">
+              <div class="gauge-card win-only-gauge">
+                <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gCpu" cx="40" cy="40" r="32"/></svg><span id="vCpu">--%</span></div>
+                <label>CPU</label>
+              </div>
+              <div class="gauge-card win-only-gauge">
+                <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gRam" cx="40" cy="40" r="32"/></svg><span id="vRam">--%</span></div>
+                <label>RAM</label>
+              </div>
+              <div class="gauge-card">
+                <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gDisk" cx="40" cy="40" r="32"/></svg><span id="vDisk">--%</span></div>
+                <label>DISK</label>
+              </div>
+              <div class="gauge-card">
+                <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gBat" cx="40" cy="40" r="32"/></svg><span id="vBat">--%</span></div>
+                <label>POWER</label>
+              </div>
+            </div>
+          </div>
 
-      <!-- Arc Reactor Core -->
-      <section class="reactor-stage">
-        <div class="reactor-wrap" id="reactorTrigger" role="button" tabindex="0" aria-label="Tap to speak or stop">
-          <canvas id="reactorCanvas"></canvas>
-          <div class="reactor-state-pill" id="statePill">IDLE</div>
-        </div>
-        <div class="caption-box">
-          <p id="liveCaption" class="live-caption">"Ready hoon — kuch bolke try karo."</p>
+          <button type="button" id="homeRecentPreview" class="recent-card" aria-label="Open full conversation">
+            <div class="recent-head">
+              <span>Recent Activity</span>
+              <span>View Chat ›</span>
+            </div>
+            <div id="recentLines" class="recent-items">
+              <div class="recent-line user">Tap mic or type in Hinglish / English to begin.</div>
+            </div>
+          </button>
         </div>
       </section>
 
-      <!-- Right Telemetry Column -->
-      <aside class="telemetry-col right">
-        <div class="gauge-card">
-          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gDisk" cx="40" cy="40" r="32"/></svg><span id="vDisk">--%</span></div>
-          <label>DISK</label>
+      <!-- TAB 2: CHAT -->
+      <section id="tabChat" class="tab-view" aria-label="Conversations">
+        <div class="view-header">
+          <div>
+            <h2>Conversations</h2>
+            <p class="view-sub">Natural Hindi, English &amp; Hinglish chat</p>
+          </div>
+          <span id="chatCount" class="meta-chip">0 msgs</span>
         </div>
-        <div class="gauge-card">
-          <div class="gauge-ring"><svg viewBox="0 0 80 80"><circle class="g-bg" cx="40" cy="40" r="32"/><circle class="g-fg" id="gBat" cx="40" cy="40" r="32"/></svg><span id="vBat">--%</span></div>
-          <label>POWER</label>
+        <div class="feed-wrap" id="chatFeed" aria-live="polite"></div>
+      </section>
+
+      <!-- TAB 3: CONTROL -->
+      <section id="tabControl" class="tab-view" aria-label="Device Control">
+        <div class="view-header">
+          <div>
+            <h2>Device Control</h2>
+            <p class="view-sub" id="controlPlatformSub">Verified actions for your device</p>
+          </div>
+          <span id="controlPlatformBadge" class="mood-badge">READY</span>
         </div>
-      </aside>
+        <div class="scroll-view">
+          <div class="palette-grid" id="controlGrid"></div>
+
+          <!-- Windows-only companion drawers (hidden automatically on Android) -->
+          <div class="panel-card" id="winControlHub">
+            <h4>Desktop Command Suites</h4>
+            <div class="quick-launch-row">
+              <button type="button" class="launch-tile" id="btnLife">
+                <strong>📋 Life Hub</strong>
+                <small>Expenses, habits, goals &amp; lists</small>
+              </button>
+              <button type="button" class="launch-tile" id="btnAgents">
+                <strong>🤖 Agents &amp; Research</strong>
+                <small>Workflows, docs, dev &amp; tools</small>
+              </button>
+              <button type="button" class="launch-tile" id="btnSecurity">
+                <strong>🛡 Security &amp; Alerts</strong>
+                <small>Audit log, backup &amp; stop<span id="alertCount" class="badge-dot hidden">0</span></small>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TASKS & MEMORY -->
+      <section id="tabTasks" class="tab-view" aria-label="Tasks and Memory">
+        <div class="view-header">
+          <div>
+            <h2>Tasks &amp; Memory</h2>
+            <p class="view-sub">Real local notes, to-dos &amp; saved context</p>
+          </div>
+          <button id="btnSyncLaptop" class="chip-btn hidden" type="button">Sync Laptop</button>
+        </div>
+        <div class="scroll-view">
+          <div class="panel-card">
+            <h4>To-Do List</h4>
+            <div class="inline-form">
+              <input id="todoInput" class="hud-input" type="text" placeholder="New task..." />
+              <button id="addTodoBtn" class="chip-btn" type="button">Add</button>
+            </div>
+            <ul id="todosList" class="item-list"></ul>
+          </div>
+
+          <div class="panel-card">
+            <h4>Quick Notes</h4>
+            <div class="inline-form">
+              <input id="noteInput" class="hud-input" type="text" placeholder="Quick note..." />
+              <button id="addNoteBtn" class="chip-btn" type="button">Save</button>
+            </div>
+            <ul id="notesList" class="item-list"></ul>
+          </div>
+
+          <div class="panel-card">
+            <h4>Learned Style &amp; Saved Facts</h4>
+            <div id="styleTags" class="tag-list"></div>
+            <ul id="factsList" class="item-list"></ul>
+            <div class="row-btns">
+              <button id="btnExportMem" class="chip-btn" type="button">Export JSON</button>
+              <button id="btnWipeMem" class="chip-btn danger-outline" type="button">Wipe Memory</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: SETTINGS -->
+      <section id="tabSettings" class="tab-view" aria-label="Settings">
+        <div class="view-header">
+          <div>
+            <h2>Settings</h2>
+            <p class="view-sub">Voice, AI brain, permissions &amp; diagnostics</p>
+          </div>
+          <button id="btnSaveSettings" class="btn-primary" type="button">Save</button>
+        </div>
+        <div class="scroll-view">
+          <div class="panel-card">
+            <h4>Persona Profile</h4>
+            <div class="row-btns">
+              <button type="button" class="chip-btn" id="setBoy">Boy → F.R.I.D.A.Y.</button>
+              <button type="button" class="chip-btn" id="setGirl">Girl → J.A.R.V.I.S.</button>
+              <button type="button" class="chip-btn" id="setNeutral">Neutral</button>
+            </div>
+            <label class="field-label" for="setCustomName">Custom Assistant Name (optional)</label>
+            <input id="setCustomName" class="hud-input" type="text" placeholder="Leave blank for auto" />
+            <label class="field-label" for="setCity">City (for Weather)</label>
+            <input id="setCity" class="hud-input" type="text" placeholder="Delhi" />
+          </div>
+
+          <div class="panel-card">
+            <h4>AI Brain (Free Multi-Provider + Auto Fallback)</h4>
+            <label class="field-label" for="setAiProvider">Preferred Provider</label>
+            <select id="setAiProvider" class="hud-input">
+              <option value="auto">Auto (Best Available)</option>
+              <option value="gemini">Gemini Free Tier</option>
+              <option value="groq">Groq Free Tier (Ultra Fast)</option>
+              <option value="openrouter">OpenRouter Free Models</option>
+              <option value="ollama">Local Ollama (PC)</option>
+              <option value="offline">Offline Hinglish Engine Only</option>
+            </select>
+            <label class="field-label" for="setGeminiModel">Gemini Model Name</label>
+            <input id="setGeminiModel" class="hud-input" type="text" placeholder="gemini-3.5-flash-lite" value="gemini-3.5-flash-lite" />
+            <div class="row-btns">
+              <button type="button" class="mini-btn" data-model="gemini-3.5-flash-lite">3.5 Flash-Lite</button>
+              <button type="button" class="mini-btn" data-model="gemini-2.5-flash-lite">2.5 Flash-Lite</button>
+              <button type="button" class="mini-btn" data-model="gemini-2.5-flash">2.5 Flash</button>
+              <button type="button" class="mini-btn" data-model="gemini-2.0-flash">2.0 Flash</button>
+            </div>
+            <label class="field-label" for="setGeminiKey">Gemini API Key (saved permanently &amp; encrypted)</label>
+            <input id="setGeminiKey" class="hud-input" type="password" placeholder="Paste Gemini API key (optional — free tier)" />
+            <div class="row-btns">
+              <button id="btnTestGemini" class="chip-btn" type="button">Test Gemini Connection</button>
+            </div>
+            <input id="setGroqKey" class="hud-input" type="password" placeholder="Groq API key (optional free fallback)" />
+            <input id="setOpenrouterKey" class="hud-input" type="password" placeholder="OpenRouter API key (optional free)" />
+            <input id="setMonthlyBudget" class="hud-input" type="number" placeholder="Monthly Budget ₹ (0 = off)" />
+            <input id="setHaUrl" class="hud-input" type="text" placeholder="Home Assistant URL (optional)" />
+            <input id="setHaToken" class="hud-input" type="password" placeholder="Home Assistant Token (optional)" />
+            <input id="setTgToken" class="hud-input" type="password" placeholder="Telegram Bot Token (optional)" />
+            <input id="setTgChatId" class="hud-input" type="text" placeholder="Telegram Allowed Chat ID" />
+            <input id="setEmailAddr" class="hud-input" type="email" placeholder="Email Address (optional)" />
+            <input id="setEmailPass" class="hud-input" type="password" placeholder="Email App Password (DPAPI encrypted)" />
+            <small class="hint-text" id="geminiHint">Not configured — rich offline Hinglish engine active.</small>
+          </div>
+
+          <div class="panel-card">
+            <h4>Audio, Voice &amp; Performance</h4>
+            <label class="toggle-row"><span>Sci-Fi SFX</span><input type="checkbox" id="togSfx" /></label>
+            <label class="field-label" for="rngSfxVol">SFX Volume</label>
+            <input type="range" id="rngSfxVol" min="0" max="1" step="0.05" value="0.65" />
+            <label class="field-label" for="rngVoiceRate">Voice Speed</label>
+            <input type="range" id="rngVoiceRate" min="0.75" max="1.35" step="0.05" value="1.0" />
+            <label class="field-label" for="rngVoicePitch">Voice Pitch Offset (Hz)</label>
+            <input type="range" id="rngVoicePitch" min="-15" max="15" step="1" value="0" />
+            <label class="toggle-row"><span>Voice Output (TTS)</span><input type="checkbox" id="togTts" /></label>
+            <label class="toggle-row"><span>Continuous Follow-up Mic</span><input type="checkbox" id="togCont" /></label>
+            <label class="toggle-row"><span>Eco / Low-Resource Mode (Less Blur &amp; FX)</span><input type="checkbox" id="togEcoMode" /></label>
+          </div>
+
+          <div class="panel-card" id="winLanSection">
+            <h4>Phone Wi-Fi Remote Link</h4>
+            <label class="toggle-row"><span>Enable LAN Remote Mode</span><input type="checkbox" id="togLan" /></label>
+            <label class="field-label" for="setLanPin">6-Digit Pairing PIN</label>
+            <input id="setLanPin" class="hud-input" type="password" maxlength="6" placeholder="e.g. 123456" />
+            <small class="hint-text" id="lanInfo">LAN URL: Disabled (localhost only)</small>
+            <div id="pairQrBox" style="display:flex;justify-content:center;padding:6px 0;"></div>
+            <ul id="devicesList" class="item-list"></ul>
+          </div>
+
+          <div class="panel-card hidden" id="androidBgSection">
+            <h4>Background &amp; In-App Voice Control</h4>
+            <small class="hint-text" id="bgStatusText">Background Mode: OFF</small>
+            <div class="row-btns">
+              <button id="btnToggleBg" class="chip-btn" type="button">Start Background Mode</button>
+              <button id="btnOverlayPerm" class="chip-btn" type="button">Floating Bubble</button>
+            </div>
+            <div class="row-btns">
+              <button id="btnAccessPerm" class="chip-btn" type="button">Accessibility (In-App)</button>
+              <button id="btnNotifPerm" class="chip-btn" type="button">Notification Access</button>
+            </div>
+            <label class="toggle-row"><span>App Biometric / Device Lock</span><input type="checkbox" id="togAppLock" /></label>
+            <label class="field-label" for="setSttLang">Speech Recognition Language</label>
+            <select id="setSttLang" class="hud-input">
+              <option value="en-IN">Hinglish / English (en-IN)</option>
+              <option value="hi-IN">Hindi (hi-IN)</option>
+            </select>
+            <small class="hint-text" id="permSummary">Accessibility / Bubble / Notifications enable karne se kisi bhi app ke andar voice se kaam hoga.</small>
+          </div>
+
+          <div class="panel-card hidden" id="androidPairSection">
+            <h4>Pair with Windows Laptop (Jarvis.exe)</h4>
+            <label class="field-label" for="pairHost">Laptop IP:Port</label>
+            <input id="pairHost" class="hud-input" type="text" placeholder="e.g. 192.168.1.12:8765" />
+            <label class="field-label" for="pairPin">6-Digit PIN (from Laptop Settings)</label>
+            <input id="pairPin" class="hud-input" type="password" maxlength="6" placeholder="123456" />
+            <small class="hint-text" id="pairStatus">Not paired — standalone phone mode.</small>
+            <div class="row-btns">
+              <button id="btnPairLaptop" class="chip-btn" type="button">Pair Laptop</button>
+              <button id="btnTestLaptopLink" class="chip-btn" type="button">Test Link</button>
+              <button id="btnUnpairLaptop" class="chip-btn danger-outline hidden" type="button">Unpair</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h4>Diagnostics &amp; Updates</h4>
+            <div id="diagBox" class="diag-box"></div>
+            <div class="row-btns">
+              <button id="btnCheckOta" class="chip-btn" type="button">Check Updates</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h4>About J.A.R.V.I.S.</h4>
+            <p class="hint-text">Original personal AI operating companion by Sushant Pandey. Privacy-first, zero paid API requirements, local offline Hinglish engine included, encrypted credential storage (DPAPI / Android Keystore).</p>
+          </div>
+        </div>
+      </section>
     </main>
 
-    <!-- Live Chat Transcript Strip -->
-    <section class="feed-wrap" id="chatFeed" aria-live="polite"></section>
-
-    <!-- Bottom Command Dock -->
-    <footer class="dock">
+    <!-- Shared Command Composer Dock (shown on Home & Chat tabs) -->
+    <footer class="dock" id="cmdDock">
       <button type="button" id="btnMic" class="dock-btn mic-btn" title="Speak (Ctrl+Space)">🎤</button>
       <button type="button" id="btnAlwaysOn" class="dock-btn auto-btn" title="Always-On Voice Toggle">∞</button>
       <button type="button" id="btnStop" class="dock-btn stop-btn hidden" title="Stop Speaking (Esc)">⏹</button>
       <input id="cmdInput" class="dock-input" type="text" placeholder="Type or speak in Hinglish / English..." autocomplete="off" />
       <button type="button" id="btnSend" class="dock-btn send-btn" title="Send">➤</button>
     </footer>
+
+    <!-- Clean 5-Tab Bottom Navigation Bar -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button type="button" class="nav-tab active" data-tab="home">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>
+        <span>Home</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="chat">
+        <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Chat</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="control">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Control</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="tasks">
+        <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Tasks</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
   </div>
 
-  <!-- Drawers Backdrop -->
+  <!-- Drawers Backdrop (for secondary Windows suites) -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
 
-    <!-- Command Palette Drawer (populated dynamically: Mobile vs Laptop features) -->
-  <aside id="paletteDrawer" class="drawer hidden" aria-label="Command Palette">
-    <div class="drawer-head">
-      <h3>COMMAND PALETTE</h3>
-      <button type="button" class="icon-btn" data-close-drawer>✕</button>
-    </div>
-    <div class="palette-grid" id="paletteGrid"></div>
-  </aside>
-
-  <!-- Memory & Notes Drawer -->
-  <aside id="memoryDrawer" class="drawer hidden" aria-label="Memory & Notes">
-    <div class="drawer-head">
-      <h3>MEMORY CORE</h3>
-      <button type="button" class="icon-btn" data-close-drawer>✕</button>
-    </div>
-    <div class="drawer-section">
-      <h4>Learned Style / Slang</h4>
-      <div id="styleTags" class="tag-list"></div>
-    </div>
-    <div class="drawer-section">
-      <h4>Add Note</h4>
-      <div class="inline-form">
-        <input id="noteInput" class="hud-input" type="text" placeholder="Quick note..." />
-        <button id="addNoteBtn" class="chip-btn" type="button">Save</button>
-      </div>
-      <ul id="notesList" class="item-list"></ul>
-    </div>
-    <div class="drawer-section">
-      <h4>To-Do List</h4>
-      <div class="inline-form">
-        <input id="todoInput" class="hud-input" type="text" placeholder="New task..." />
-        <button id="addTodoBtn" class="chip-btn" type="button">Add</button>
-      </div>
-      <ul id="todosList" class="item-list"></ul>
-    </div>
-    <div class="drawer-section">
-      <h4>Saved Facts</h4>
-      <ul id="factsList" class="item-list"></ul>
-    </div>
-    <div class="drawer-section row-btns">
-      <button id="btnSyncLaptop" class="chip-btn hidden" type="button">Sync Laptop</button>
-      <button id="btnExportMem" class="chip-btn" type="button">Export JSON</button>
-      <button id="btnWipeMem" class="chip-btn danger-outline" type="button">Wipe Memory</button>
-    </div>
-  </aside>
-
-  <!-- Life Hub Drawer (Expenses, Habits, Goals, Birthdays, Shopping) -->
+  <!-- Life Hub Drawer (Windows) -->
   <aside id="lifeDrawer" class="drawer hidden" aria-label="Life Hub">
     <div class="drawer-head">
       <h3>LIFE HUB</h3>
       <button type="button" class="icon-btn" data-close-drawer>✕</button>
     </div>
     <div class="drawer-section">
-      <h4>Expenses & Budget <span id="expSummary" class="tag">0</span></h4>
+      <h4>Expenses &amp; Budget <span id="expSummary" class="tag">0</span></h4>
       <div class="inline-form">
         <input id="expAmt" class="hud-input" type="number" placeholder="₹ Amount" style="max-width:96px;" />
         <input id="expCat" class="hud-input" type="text" placeholder="Category (food)" style="max-width:110px;" />
@@ -216,7 +404,7 @@
       <ul id="expList" class="item-list"></ul>
     </div>
     <div class="drawer-section">
-      <h4>Habits & Streaks</h4>
+      <h4>Habits &amp; Streaks</h4>
       <div class="inline-form">
         <input id="habitInput" class="hud-input" type="text" placeholder="e.g. Workout / Reading" />
         <button id="addHabitBtn" class="chip-btn" type="button">Add</button>
@@ -224,7 +412,7 @@
       <ul id="habitList" class="item-list"></ul>
     </div>
     <div class="drawer-section">
-      <h4>Goals & Deadlines</h4>
+      <h4>Goals &amp; Deadlines</h4>
       <div class="inline-form">
         <input id="goalInput" class="hud-input" type="text" placeholder="Goal title..." />
         <input id="goalDate" class="hud-input" type="date" style="max-width:130px;" />
@@ -233,7 +421,7 @@
       <ul id="goalList" class="item-list"></ul>
     </div>
     <div class="drawer-section">
-      <h4>Birthdays (MM-DD) & Shopping</h4>
+      <h4>Birthdays (MM-DD) &amp; Shopping</h4>
       <div class="inline-form">
         <input id="bdayName" class="hud-input" type="text" placeholder="Name" />
         <input id="bdayDate" class="hud-input" type="text" placeholder="MM-DD" maxlength="5" style="max-width:84px;" />
@@ -248,10 +436,10 @@
     </div>
   </aside>
 
-  <!-- Agents, Research & Document Intel Drawer -->
+  <!-- Agents, Research & Document Intel Drawer (Windows) -->
   <aside id="agentsDrawer" class="drawer hidden" aria-label="Agents & Research">
     <div class="drawer-head">
-      <h3>AGENTS & RESEARCH</h3>
+      <h3>AGENTS &amp; RESEARCH</h3>
       <button type="button" class="icon-btn" data-close-drawer>✕</button>
     </div>
     <div class="drawer-section">
@@ -278,7 +466,7 @@
       <small id="curResult" class="hint-text"></small>
     </div>
     <div class="drawer-section">
-      <h4>Translator, Crypto & Doc Generator</h4>
+      <h4>Translator, Crypto &amp; Doc Generator</h4>
       <div class="inline-form">
         <input id="trText" class="hud-input" type="text" placeholder="Translate text..." />
         <select id="trLang" class="hud-input" style="max-width:82px;">
@@ -350,7 +538,7 @@
       <ul id="routinesList" class="item-list"></ul>
     </div>
     <div class="drawer-section">
-      <h4>Active & Recent Tasks</h4>
+      <h4>Active &amp; Recent Tasks</h4>
       <ul id="agentsList" class="item-list"></ul>
     </div>
     <div class="drawer-section">
@@ -360,10 +548,10 @@
     </div>
   </aside>
 
-  <!-- Security, Proactive Alerts & Smart Home Drawer -->
+  <!-- Security, Proactive Alerts & Smart Home Drawer (Windows) -->
   <aside id="securityDrawer" class="drawer hidden" aria-label="Security & Alerts">
     <div class="drawer-head">
-      <h3>SECURITY & ALERTS</h3>
+      <h3>SECURITY &amp; ALERTS</h3>
       <button type="button" class="icon-btn" data-close-drawer>✕</button>
     </div>
     <div class="drawer-section">
@@ -391,130 +579,6 @@
     <div class="drawer-section">
       <h4>Audit Log</h4>
       <ul id="auditList" class="item-list"></ul>
-    </div>
-  </aside>
-
-  <!-- Settings & Diagnostics Drawer -->
-  <aside id="settingsDrawer" class="drawer hidden" aria-label="Settings & Diagnostics">
-    <div class="drawer-head">
-      <h3>SYSTEM SETTINGS</h3>
-      <button type="button" class="icon-btn" data-close-drawer>✕</button>
-    </div>
-
-    <div class="drawer-section">
-      <h4>Persona Profile</h4>
-      <div class="row-btns">
-        <button type="button" class="chip-btn" id="setBoy">Boy → F.R.I.D.A.Y.</button>
-        <button type="button" class="chip-btn" id="setGirl">Girl → J.A.R.V.I.S.</button>
-        <button type="button" class="chip-btn" id="setNeutral">Neutral</button>
-      </div>
-      <label class="field-label" for="setCustomName">Custom Assistant Name (optional)</label>
-      <input id="setCustomName" class="hud-input" type="text" placeholder="Leave blank for auto" />
-      <label class="field-label" for="setCity">City (for Weather)</label>
-      <input id="setCity" class="hud-input" type="text" placeholder="Delhi" />
-    </div>
-
-    <div class="drawer-section">
-      <h4>AI Brain (Free Multi-Provider + Auto Fallback)</h4>
-      <label class="field-label" for="setAiProvider">Preferred Provider</label>
-      <select id="setAiProvider" class="hud-input">
-        <option value="auto">Auto (Best Available)</option>
-        <option value="gemini">Gemini Free Tier</option>
-        <option value="groq">Groq Free Tier (Ultra Fast)</option>
-        <option value="openrouter">OpenRouter Free Models</option>
-        <option value="ollama">Local Ollama (PC)</option>
-        <option value="offline">Offline Hinglish Engine Only</option>
-      </select>
-      <label class="field-label" for="setGeminiModel">Gemini Model Name</label>
-      <input id="setGeminiModel" class="hud-input" type="text" placeholder="gemini-3.5-flash-lite" value="gemini-3.5-flash-lite" />
-      <div class="row-btns" style="margin:4px 0 6px;">
-        <button type="button" class="mini-btn" data-model="gemini-3.5-flash-lite">3.5 Flash-Lite</button>
-        <button type="button" class="mini-btn" data-model="gemini-2.5-flash-lite">2.5 Flash-Lite</button>
-        <button type="button" class="mini-btn" data-model="gemini-2.5-flash">2.5 Flash</button>
-        <button type="button" class="mini-btn" data-model="gemini-2.0-flash">2.0 Flash</button>
-      </div>
-      <label class="field-label" for="setGeminiKey">Gemini API Key (saved permanently &amp; encrypted)</label>
-      <input id="setGeminiKey" class="hud-input" type="password" placeholder="Paste Gemini API key (optional — free tier)" />
-      <div class="row-btns" style="margin:4px 0 6px;">
-        <button id="btnTestGemini" class="chip-btn" type="button">Test Gemini Connection</button>
-      </div>
-      <input id="setGroqKey" class="hud-input" type="password" placeholder="Groq API key (optional free fallback)" />
-      <input id="setOpenrouterKey" class="hud-input" type="password" placeholder="OpenRouter API key (optional free)" />
-      <input id="setMonthlyBudget" class="hud-input" type="number" placeholder="Monthly Budget ₹ (0 = off)" />
-      <input id="setHaUrl" class="hud-input" type="text" placeholder="Home Assistant URL (optional)" />
-      <input id="setHaToken" class="hud-input" type="password" placeholder="Home Assistant Token (optional)" />
-      <input id="setTgToken" class="hud-input" type="password" placeholder="Telegram Bot Token (optional)" />
-      <input id="setTgChatId" class="hud-input" type="text" placeholder="Telegram Allowed Chat ID" />
-      <input id="setEmailAddr" class="hud-input" type="email" placeholder="Email Address (optional)" />
-      <input id="setEmailPass" class="hud-input" type="password" placeholder="Email App Password (DPAPI encrypted)" />
-      <small class="hint-text" id="geminiHint">Not configured — rich offline Hinglish engine active.</small>
-    </div>
-
-    <div class="drawer-section">
-      <h4>Audio & Voice</h4>
-      <label class="toggle-row"><span>Sci-Fi SFX</span><input type="checkbox" id="togSfx" /></label>
-      <label class="field-label" for="rngSfxVol">SFX Volume</label>
-      <input type="range" id="rngSfxVol" min="0" max="1" step="0.05" value="0.65" />
-      <label class="field-label" for="rngVoiceRate">Voice Speed</label>
-      <input type="range" id="rngVoiceRate" min="0.75" max="1.35" step="0.05" value="1.0" />
-      <label class="field-label" for="rngVoicePitch">Voice Pitch Offset (Hz)</label>
-      <input type="range" id="rngVoicePitch" min="-15" max="15" step="1" value="0" />
-      <label class="toggle-row"><span>Voice Output (TTS)</span><input type="checkbox" id="togTts" /></label>
-      <label class="toggle-row"><span>Continuous Follow-up Mic</span><input type="checkbox" id="togCont" /></label>
-      <label class="toggle-row"><span>Eco / Low-Resource Mode (Less Blur &amp; FX)</span><input type="checkbox" id="togEcoMode" /></label>
-    </div>
-
-    <div class="drawer-section" id="winLanSection">
-      <h4>Phone Wi-Fi Remote Link (Phase 2)</h4>
-      <label class="toggle-row"><span>Enable LAN Remote Mode</span><input type="checkbox" id="togLan" /></label>
-      <label class="field-label" for="setLanPin">6-Digit Pairing PIN</label>
-      <input id="setLanPin" class="hud-input" type="password" maxlength="6" placeholder="e.g. 123456" />
-      <small class="hint-text" id="lanInfo">LAN URL: Disabled (localhost only)</small>
-      <div id="pairQrBox" style="display:flex;justify-content:center;padding:6px 0;"></div>
-      <ul id="devicesList" class="item-list"></ul>
-    </div>
-
-    <div class="drawer-section hidden" id="androidBgSection">
-      <h4>Background &amp; In-App Voice Control</h4>
-      <small class="hint-text" id="bgStatusText">Background Mode: OFF</small>
-      <div class="row-btns" style="margin-top:6px;">
-        <button id="btnToggleBg" class="chip-btn" type="button">Start Background Mode</button>
-        <button id="btnOverlayPerm" class="chip-btn" type="button">Floating Bubble</button>
-      </div>
-      <div class="row-btns" style="margin-top:6px;">
-        <button id="btnAccessPerm" class="chip-btn" type="button">Accessibility (In-App)</button>
-        <button id="btnNotifPerm" class="chip-btn" type="button">Notification Access</button>
-      </div>
-      <label class="toggle-row" style="margin-top:8px;"><span>App Biometric / Device Lock</span><input type="checkbox" id="togAppLock" /></label>
-      <label class="field-label" for="setSttLang" style="margin-top:8px;">Speech Recognition Language</label>
-      <select id="setSttLang" class="hud-input">
-        <option value="en-IN">Hinglish / English (en-IN)</option>
-        <option value="hi-IN">Hindi (hi-IN)</option>
-      </select>
-      <small class="hint-text" id="permSummary">Accessibility / Bubble / Notifications enable karne se kisi bhi app ke andar voice se kaam hoga.</small>
-    </div>
-
-    <div class="drawer-section hidden" id="androidPairSection">
-      <h4>Pair with Windows Laptop (Jarvis.exe)</h4>
-      <label class="field-label" for="pairHost">Laptop IP:Port</label>
-      <input id="pairHost" class="hud-input" type="text" placeholder="e.g. 192.168.1.12:8765" />
-      <label class="field-label" for="pairPin">6-Digit PIN (from Laptop Settings)</label>
-      <input id="pairPin" class="hud-input" type="password" maxlength="6" placeholder="123456" />
-      <small class="hint-text" id="pairStatus">Not paired — standalone phone mode.</small>
-      <div class="row-btns">
-        <button id="btnPairLaptop" class="chip-btn" type="button">Pair Laptop</button>
-        <button id="btnTestLaptopLink" class="chip-btn" type="button">Test Link</button>
-        <button id="btnUnpairLaptop" class="chip-btn danger-outline hidden" type="button">Unpair</button>
-      </div>
-    </div>
-
-    <div class="drawer-section">
-      <h4>Diagnostics & OTA</h4>
-      <div id="diagBox" class="diag-box"></div>
-      <div class="row-btns" style="margin-top:8px;">
-        <button id="btnCheckOta" class="chip-btn" type="button">Check Updates</button>
-        <button id="btnSaveSettings" class="btn-primary" type="button">Save Settings</button>
-      </div>
     </div>
   </aside>
 

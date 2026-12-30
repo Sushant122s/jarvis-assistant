@@ -1,28 +1,39 @@
-/* Top-Class Aura Farming Arc Reactor Canvas Engine
- * Multi-layer holographic rings, particle embers, radar sweep, audio-reactive visualizer,
- * shockwave pulses, and mood-nova flashes. Tuned for smooth 60fps on 2-core CPUs.
+/* J.A.R.V.I.S. Luminous Orbital AI Core (Phase B Design System)
+ * Midnight-navy electric-blue / cyan / subtle-violet 3D-feel energy core.
+ * Real runtime states only: idle | listening | thinking | executing | speaking.
+ * Tuned for smooth 60fps even on 2-core low-RAM laptops and budget Android devices.
  */
 (function () {
   const MOOD_RGB = {
     normal: [0, 229, 255],
     funny: [179, 136, 255],
-    roast: [255, 61, 0],
+    roast: [255, 69, 32],
     serious: [255, 213, 79],
+  };
+
+  const SECONDARY_RGB = {
+    normal: [124, 77, 255],
+    funny: [0, 229, 255],
+    roast: [255, 145, 0],
+    serious: [0, 184, 212],
   };
 
   class ArcReactor {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
-      this.state = "idle"; // idle | listening | thinking | speaking
+      this.state = "idle"; // idle | listening | thinking | executing | speaking
+      this.mood = "normal";
       this.targetRgb = [...MOOD_RGB.normal];
       this.rgb = [...MOOD_RGB.normal];
+      this.targetSec = [...SECONDARY_RGB.normal];
+      this.sec = [...SECONDARY_RGB.normal];
       this.time = 0;
       this.lastTs = 0;
       this.audioEnergy = 0;
       this.ripples = [];
       this.novaAlpha = 0;
-      this.particles = Array.from({ length: 34 }, () => this._spawnParticle(true));
+      this.particles = Array.from({ length: 30 }, () => this._spawnParticle(true));
       this.rafId = null;
 
       this.resize();
@@ -32,21 +43,22 @@
 
     _spawnParticle(initial = false) {
       const angle = Math.random() * Math.PI * 2;
-      const dist = initial ? 0.18 + Math.random() * 0.30 : 0.12 + Math.random() * 0.08;
+      const dist = initial ? 0.16 + Math.random() * 0.30 : 0.12 + Math.random() * 0.08;
       return {
         angle,
         dist,
-        speed: 0.0012 + Math.random() * 0.0022,
-        orbit: (Math.random() < 0.5 ? -1 : 1) * (0.004 + Math.random() * 0.01),
+        speed: 0.0011 + Math.random() * 0.0020,
+        orbit: (Math.random() < 0.5 ? -1 : 1) * (0.004 + Math.random() * 0.011),
         size: 1.0 + Math.random() * 1.9,
         alpha: 0.25 + Math.random() * 0.65,
       };
     }
 
     resize() {
-      const rect = this.canvas.parentElement.getBoundingClientRect();
+      const rect = this.canvas.parentElement?.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const size = Math.max(180, Math.round(Math.min(rect.width || 300, rect.height || 300)));
+      const raw = rect ? Math.min(rect.width || 280, rect.height || 280) : 280;
+      const size = Math.max(160, Math.round(raw));
       this.canvas.width = Math.round(size * dpr);
       this.canvas.height = Math.round(size * dpr);
       this.size = size;
@@ -57,13 +69,15 @@
       if (this.state !== newState) {
         this.state = newState;
         this.pulse();
+        if (newState === "executing") this.pulse(0.06);
       }
     }
 
     setMood(mood) {
-      const next = MOOD_RGB[mood] || MOOD_RGB.normal;
-      this.targetRgb = [...next];
-      this.novaAlpha = 0.75;
+      this.mood = MOOD_RGB[mood] ? mood : "normal";
+      this.targetRgb = [...MOOD_RGB[this.mood]];
+      this.targetSec = [...SECONDARY_RGB[this.mood]];
+      this.novaAlpha = 0.72;
       this.pulse();
       this.pulse(0.08);
     }
@@ -73,7 +87,7 @@
     }
 
     pulse(startRadius = 0.14) {
-      this.ripples.push({ r: startRadius, alpha: 0.85, speed: 0.42 });
+      this.ripples.push({ r: startRadius, alpha: 0.82, speed: 0.44 });
     }
 
     start() {
@@ -92,6 +106,7 @@
       const k = Math.min(1, dt * 4.5);
       for (let i = 0; i < 3; i++) {
         this.rgb[i] += (this.targetRgb[i] - this.rgb[i]) * k;
+        this.sec[i] += (this.targetSec[i] - this.sec[i]) * k;
       }
       if (this.novaAlpha > 0) this.novaAlpha = Math.max(0, this.novaAlpha - dt * 1.4);
     }
@@ -100,97 +115,98 @@
       return `rgba(${Math.round(this.rgb[0])}, ${Math.round(this.rgb[1])}, ${Math.round(this.rgb[2])}, ${alpha})`;
     }
 
+    _sec(alpha) {
+      return `rgba(${Math.round(this.sec[0])}, ${Math.round(this.sec[1])}, ${Math.round(this.sec[2])}, ${alpha})`;
+    }
+
     _draw(dt) {
       const ctx = this.ctx;
       const S = this.size;
       const cx = S / 2;
       const cy = S / 2;
-      const R = S * 0.46;
+      const R = S * 0.455;
 
       ctx.save();
       ctx.scale(this.dpr, this.dpr);
       ctx.clearRect(0, 0, S, S);
 
       const speedMul =
-        this.state === "thinking" ? 2.4 :
-        this.state === "listening" ? 1.8 :
-        this.state === "speaking" ? 1.55 : 0.85;
+        this.state === "executing" ? 2.9 :
+        this.state === "thinking" ? 2.3 :
+        this.state === "listening" ? 1.75 :
+        this.state === "speaking" ? 1.55 : 0.8;
 
-      const breath = 1 + Math.sin(this.time * (this.state === "speaking" ? 6.5 : 2.3)) *
-        (this.state === "speaking" ? 0.05 + this.audioEnergy * 0.08 : 0.025);
+      const breath = 1 + Math.sin(this.time * (this.state === "speaking" ? 6.5 : 2.1)) *
+        (this.state === "speaking" ? 0.055 + this.audioEnergy * 0.08 : 0.028);
 
-      // 1. Ambient outer aura bloom
-      const aura = ctx.createRadialGradient(cx, cy, R * 0.05, cx, cy, R * 1.08);
-      aura.addColorStop(0, this._col(0.32 + this.novaAlpha * 0.35));
-      aura.addColorStop(0.55, this._col(0.09));
-      aura.addColorStop(1, this._col(0));
+      // 1. Dual-tone deep luminous halo (electric cyan-blue + subtle violet)
+      const aura = ctx.createRadialGradient(cx, cy, R * 0.06, cx, cy, R * 1.12);
+      aura.addColorStop(0, this._col(0.36 + this.novaAlpha * 0.30));
+      aura.addColorStop(0.45, "rgba(41, 121, 255, 0.20)");
+      aura.addColorStop(0.75, this._sec(0.11));
+      aura.addColorStop(1, "rgba(4, 8, 20, 0)");
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2);
+      ctx.arc(cx, cy, R * 1.12, 0, Math.PI * 2);
       ctx.fill();
 
       // 2. Shockwave ripples
       for (let i = this.ripples.length - 1; i >= 0; i--) {
         const rp = this.ripples[i];
         rp.r += rp.speed * dt;
-        rp.alpha -= dt * 0.95;
+        rp.alpha -= dt * 0.92;
         if (rp.alpha <= 0 || rp.r > 0.52) {
           this.ripples.splice(i, 1);
           continue;
         }
-        ctx.strokeStyle = this._col(rp.alpha * 0.75);
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = this.state === "executing" ? this._sec(rp.alpha * 0.85) : this._col(rp.alpha * 0.72);
+        ctx.lineWidth = this.state === "executing" ? 2.4 : 1.8;
         ctx.beginPath();
         ctx.arc(cx, cy, S * rp.r, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // 3. Outer degree tick ring (slow clockwise)
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(this.time * 0.22 * speedMul);
-      const tickCount = 60;
-      for (let i = 0; i < tickCount; i++) {
-        const a = (i / tickCount) * Math.PI * 2;
-        const major = i % 5 === 0;
-        const r1 = R * (major ? 0.89 : 0.93);
-        const r2 = R * 0.99;
-        ctx.strokeStyle = this._col(major ? 0.78 : 0.28);
-        ctx.lineWidth = major ? 2 : 1;
+      // 3. Outer smooth plasma silk ribbons (inspired by 3D blue/violet orb)
+      for (let layer = 0; layer < 2; layer++) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(this.time * (layer === 0 ? 0.45 : -0.35) * speedMul);
+        ctx.scale(1, layer === 0 ? 0.78 : 0.86);
+        ctx.strokeStyle = layer === 0 ? this._col(0.42) : this._sec(0.38);
+        ctx.lineWidth = layer === 0 ? 2.5 : 2;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
-        ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+        ctx.arc(0, 0, R * (layer === 0 ? 0.88 : 0.80), 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
       }
-      ctx.restore();
 
-      // 4. Segmented beveled arc ring (counter-clockwise)
+      // 4. Outer segmented energy arcs (counter-rotating)
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(-this.time * 0.55 * speedMul);
-      ctx.lineWidth = 4.5;
+      ctx.rotate(-this.time * 0.5 * speedMul);
+      ctx.lineWidth = 3.6;
       ctx.lineCap = "round";
       for (let i = 0; i < 3; i++) {
-        const start = i * ((Math.PI * 2) / 3) + 0.14;
-        ctx.strokeStyle = this._col(0.88);
-        ctx.shadowColor = this._col(0.9);
+        const start = i * ((Math.PI * 2) / 3) + 0.18;
+        ctx.strokeStyle = i === 1 ? this._sec(0.86) : this._col(0.88);
+        ctx.shadowColor = i === 1 ? this._sec(0.9) : this._col(0.9);
         ctx.shadowBlur = 12;
         ctx.beginPath();
-        ctx.arc(0, 0, R * 0.82, start, start + 1.32);
+        ctx.arc(0, 0, R * 0.78, start, start + 1.18);
         ctx.stroke();
       }
       ctx.shadowBlur = 0;
       ctx.restore();
 
-      // 5. Thinking radar sweep wedge
-      if (this.state === "thinking" || this.state === "listening") {
+      // 5. Thinking / Listening / Executing sweep wedge
+      if (this.state === "thinking" || this.state === "listening" || this.state === "executing") {
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(this.time * 2.8);
-        ctx.fillStyle = this._col(0.20);
+        ctx.rotate(this.time * (this.state === "executing" ? 4.2 : 2.6));
+        ctx.fillStyle = this.state === "executing" ? this._sec(0.24) : this._col(0.20);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, R * 0.80, 0, 0.75);
+        ctx.arc(0, 0, R * 0.76, 0, 0.82);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -200,20 +216,22 @@
       ctx.save();
       ctx.translate(cx, cy);
       const bars = 48;
-      const baseR = R * 0.64;
+      const baseR = R * 0.62;
       for (let i = 0; i < bars; i++) {
-        const a = (i / bars) * Math.PI * 2 + this.time * 0.3;
-        let amp = 0.08 + 0.08 * Math.sin(this.time * 3.1 + i * 0.7);
+        const a = (i / bars) * Math.PI * 2 + this.time * 0.28;
+        let amp = 0.08 + 0.07 * Math.sin(this.time * 2.8 + i * 0.7);
         if (this.state === "speaking") {
-          amp = 0.14 + (0.28 + this.audioEnergy * 0.55) * Math.abs(Math.sin(this.time * 12 + i * 0.55));
+          amp = 0.14 + (0.30 + this.audioEnergy * 0.54) * Math.abs(Math.sin(this.time * 12 + i * 0.55));
         } else if (this.state === "listening") {
-          amp = 0.16 + 0.30 * Math.abs(Math.sin(this.time * 8 + i * 0.9));
+          amp = 0.18 + 0.30 * Math.abs(Math.sin(this.time * 8 + i * 0.9));
+        } else if (this.state === "executing") {
+          amp = 0.20 + 0.32 * Math.abs(Math.sin(this.time * 14 - i * 0.5));
         } else if (this.state === "thinking") {
           amp = 0.12 + 0.22 * Math.max(0, Math.sin(this.time * 7 - i * 0.35));
         }
-        const len = R * 0.18 * amp;
-        ctx.strokeStyle = this._col(0.45 + Math.min(0.55, amp));
-        ctx.lineWidth = 2.2;
+        const len = R * 0.16 * amp;
+        ctx.strokeStyle = i % 4 === 0 ? this._sec(0.55 + amp * 0.4) : this._col(0.45 + Math.min(0.55, amp));
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * baseR, Math.sin(a) * baseR);
         ctx.lineTo(Math.cos(a) * (baseR + len), Math.sin(a) * (baseR + len));
@@ -221,32 +239,32 @@
       }
       ctx.restore();
 
-      // 7. Inner dashed orbital ring + rotating diamond nodes
+      // 7. Inner orbital ring + glowing nodes
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(this.time * 0.95 * speedMul);
-      ctx.setLineDash([7, 9]);
-      ctx.strokeStyle = this._col(0.65);
-      ctx.lineWidth = 2;
+      ctx.rotate(this.time * 0.92 * speedMul);
+      ctx.setLineDash([6, 8]);
+      ctx.strokeStyle = this._col(0.62);
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(0, 0, R * 0.52, 0, Math.PI * 2);
+      ctx.arc(0, 0, R * 0.50, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2;
-        const nx = Math.cos(a) * R * 0.52;
-        const ny = Math.sin(a) * R * 0.52;
+        const nx = Math.cos(a) * R * 0.50;
+        const ny = Math.sin(a) * R * 0.50;
         ctx.fillStyle = "#ffffff";
-        ctx.shadowColor = this._col(1);
+        ctx.shadowColor = i % 2 === 0 ? this._col(1) : this._sec(1);
         ctx.shadowBlur = 10;
         ctx.beginPath();
-        ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+        ctx.arc(nx, ny, this.state === "executing" ? 3.8 : 2.9, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.shadowBlur = 0;
       ctx.restore();
 
-      // 8. Ambient drifting aura embers / particles
+      // 8. Ambient drifting embers
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];
         p.angle += p.orbit * speedMul;
@@ -257,39 +275,39 @@
         }
         const px = cx + Math.cos(p.angle) * S * p.dist;
         const py = cy + Math.sin(p.angle) * S * p.dist;
-        ctx.fillStyle = this._col(p.alpha * 0.8);
+        ctx.fillStyle = i % 3 === 0 ? this._sec(p.alpha * 0.72) : this._col(p.alpha * 0.78);
         ctx.beginPath();
         ctx.arc(px, py, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 9. Incandescent Arc Reactor Plasma Core
-      const coreR = R * 0.34 * breath;
-      const coreGrad = ctx.createRadialGradient(cx, cy, 1, cx, cy, coreR * 1.45);
-      coreGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-      coreGrad.addColorStop(0.28, this._col(0.95));
-      coreGrad.addColorStop(0.65, this._col(0.45));
-      coreGrad.addColorStop(1, this._col(0));
+      // 9. Luminous 3D-feel Sapphire/Cyan Plasma Sphere Core
+      const coreR = R * 0.36 * breath;
+      const coreGrad = ctx.createRadialGradient(
+        cx - coreR * 0.24,
+        cy - coreR * 0.28,
+        coreR * 0.08,
+        cx,
+        cy,
+        coreR * 1.42
+      );
+      coreGrad.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+      coreGrad.addColorStop(0.24, this._col(0.95));
+      coreGrad.addColorStop(0.55, "rgba(41, 121, 255, 0.72)");
+      coreGrad.addColorStop(0.82, this._sec(0.32));
+      coreGrad.addColorStop(1, "rgba(4, 8, 20, 0)");
       ctx.fillStyle = coreGrad;
       ctx.beginPath();
-      ctx.arc(cx, cy, coreR * 1.45, 0, Math.PI * 2);
+      ctx.arc(cx, cy, coreR * 1.42, 0, Math.PI * 2);
       ctx.fill();
 
-      // Core triangular Stark frame
+      // Subtle glass specular arc on orb
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(-this.time * 0.35 * speedMul);
-      ctx.strokeStyle = "rgba(255,255,255,0.85)";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
-        const vx = Math.cos(a) * coreR * 0.72;
-        const vy = Math.sin(a) * coreR * 0.72;
-        if (i === 0) ctx.moveTo(vx, vy);
-        else ctx.lineTo(vx, vy);
-      }
-      ctx.closePath();
+      ctx.arc(0, 0, coreR * 0.78, Math.PI * 1.08, Math.PI * 1.62);
       ctx.stroke();
       ctx.restore();
 
