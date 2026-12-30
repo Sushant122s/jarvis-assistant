@@ -53,7 +53,15 @@
 
 ---
 
-## 4. Known Issues & Next Recommended Phase
+## 4. Phase C — Voice & Natural Language Intelligence Architecture (Completed)
+- **`core_windows/planner.py`:** Modular multi-step Hinglish/English/Hindi task planner with sequential splitting (`aur uske baad`, `uske baad`, `phir`, `and then`, `then`, without breaking `"open youtube and play ..."`), WhatsApp contact + message extraction, call contact extraction, brightness parsing, missing-slot clarification prompts, and explicit confirmation gates (`SENSITIVE_ACTIONS`).
+- **`core_windows/router.py`:** Fixed gender-neutral empty-input bug (neutral `unknown` persona now replies `"Boliye ..., main ready hoon."` instead of defaulting to feminine `"sun rahi hoon"`).
+- **`core_windows/server.py`:** Added `POST /api/plan` returning structured multi-step `Plan` JSON.
+- **`android_app/.../TaskPlanner.java`:** Pure-Java zero-AndroidX mirror of `planner.py` producing identical permission-aware step plans and clarification prompts.
+- **Tests Added:** `tests/test_planner_p3.py` (+7 tests) and `TaskPlannerTest.java` (+5 tests).
+- **Verified Counts:** Python `85/85 OK` (`14.962s`), Android JUnit `37/37` (`0` failures/errors/skipped), Lint `errors=0 warnings=39`.
+
+## 5. Known Issues & Next Recommended Phase
 - **`REL-001` (Owner Action):** `origin/master` is still at `99ac8f5` (`v0.4.0`). Push from an interactive terminal with Git Credential Manager (`git push origin master`) and retry publishing the Draft `v2.3.0` (or next `v2.4.0`) release once GitHub responds cleanly.
 - **`SEC-002` / `SEC-003`:** LAN TLS pinning and detached Ed25519 OTA manifest signatures remain planned security upgrades.
-- **Next Phase (Phase C):** Modularize `app.js` / `server.py` and enhance multi-step Hinglish natural-language slot filling, duplicate-contact disambiguation, and clarification prompts.
+- **Next Phase (Phase D):** Wire `TaskPlanner` into interactive confirmation & step-by-step execution on Android (`MainActivity` + `PhoneActions` brightness/contact disambiguation) and add `IntentRouter` unit tests for brightness/multi-step flows.

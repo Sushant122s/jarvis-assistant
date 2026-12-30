@@ -32,6 +32,15 @@
 
 ---
 
+## 2b. Phase C Fresh Verification Results (`planner.py`, `TaskPlanner.java`, `POST /api/plan`)
+
+| Check | Status | Output |
+| --- | --- | --- |
+| `python -m unittest discover -s tests -q` | `VERIFIED` | `Ran 85 tests in 14.962s — OK` (`PY_EXIT=0`, includes +7 new tests in `tests/test_planner_p3.py`) |
+| `gradle :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` | `VERIFIED` | `BUILD SUCCESSFUL in 3m 31s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=37 failures=0 errors=0 skipped=0` (includes +5 new tests in `TaskPlannerTest.java`), `LINT: errors=0 warnings=39` |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |

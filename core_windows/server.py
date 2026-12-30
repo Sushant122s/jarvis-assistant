@@ -832,6 +832,13 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             self._send_json(200, res)
             return
 
+        if path == "/api/plan":
+            from core_windows import planner
+            p = self.server.active_persona()
+            plan = planner.build_plan(str(body.get("text", "")), current_mood=self.server.cfg.get("mood", "normal"), persona=p)
+            self._send_json(200, plan)
+            return
+
         if path == "/api/action":
             name = str(body.get("name", ""))
             args = body.get("args") if isinstance(body.get("args"), dict) else {}

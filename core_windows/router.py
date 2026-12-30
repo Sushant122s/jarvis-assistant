@@ -281,13 +281,20 @@ def route_input(
     mood = current_mood if current_mood in ("normal", "funny", "roast", "serious") else "normal"
 
     if not raw:
+        p_gender = (persona or {}).get("persona_gender", "neutral")
+        if p_gender == "female":
+            empty_msg = f"Boliye {honorific}, main sun rahi hoon."
+        elif p_gender == "male":
+            empty_msg = f"Boliye {honorific}, main sun raha hoon."
+        else:
+            empty_msg = f"Boliye {honorific}, main ready hoon."
         return {
             "empty": True,
             "intent": "chat",
             "mood": mood,
             "mood_changed": False,
             "action": None,
-            "local_reply": f"Boliye {honorific}, main sun rahi hoon." if honorific != "Ma'am" else f"Boliye {honorific}, main sun raha hoon.",
+            "local_reply": empty_msg,
             "needs_llm": False,
         }
 
