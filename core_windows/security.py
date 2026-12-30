@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 import re
+import threading
+import time
 from ctypes import wintypes
 from typing import Any
 
@@ -46,15 +48,17 @@ class _DATA_BLOB(ctypes.Structure):
     _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
 
 
-def protect_secret(plaintext: str) -> str:
-    """Encrypt secret via Windows DPAPI (CurrentUser scope); prefix `dpapi:`."""
+def protect_secret(plaintext: str, *, allow_insecure_fallback: bool = False) -> str:
+    """Encrypt secret via Windows DPAPI (CurrentUser scope); fail closed if DPAPI fails."""
     raw = (plaintext or "").strip()
     if not raw:
         return ""
     if raw.startswith("dpapi:"):
         return raw
     if os.name != "nt":
-        return raw
+        if allow_insecure_fallback:
+            return raw
+        raise RuntimeError("DPAPI unavailable on non-Windows host; refusing plaintext secret storage.")
     try:
         data_bytes = raw.encode("utf-8")
         buf = ctypes.create_string_buffer(data_bytes, len(data_bytes))
@@ -64,14 +68,52 @@ def protect_secret(plaintext: str) -> str:
             ctypes.byref(blob_in), "JarvisSecret", None, None, None, 0, ctypes.byref(blob_out)
         )
         if not ok:
-            return raw
+            raise RuntimeError("CryptProtectData returned failure.")
         try:
             enc = ctypes.string_at(blob_out.pbData, blob_out.cbData)
             return "dpapi:" + base64.b64encode(enc).decode("ascii")
         finally:
             ctypes.windll.kernel32.LocalFree(blob_out.pbData)
-    except Exception:
-        return raw
+    except Exception as exc:
+        if allow_insecure_fallback:
+            return raw
+        raise RuntimeError(f"DPAPI encryption failed; refusing plaintext secret storage: {exc}") from exc
+
+
+class ReplayGuard:
+    """Thread-safe timestamp + nonce replay protector for remote LAN API requests."""
+
+    def __init__(self, window_seconds: int = 300, max_entries: int = 2048) -> None:
+        self.window_seconds = window_seconds
+        self.max_entries = max_entries
+        self._seen: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def check_and_record(self, timestamp_raw: str, nonce: str, *, now: float | None = None) -> tuple[bool, str]:
+        ts_str = (timestamp_raw or "").strip()
+        n = (nonce or "").strip()
+        if not ts_str or not n:
+            return False, "missing_replay_headers"
+        if len(n) < 8 or len(n) > 128:
+            return False, "invalid_nonce_length"
+        try:
+            ts = float(ts_str)
+        except ValueError:
+            return False, "invalid_timestamp"
+        cur = time.time() if now is None else now
+        if abs(cur - ts) > self.window_seconds:
+            return False, "stale_timestamp"
+        with self._lock:
+            expired = [k for k, t in self._seen.items() if cur - t > self.window_seconds]
+            for k in expired:
+                self._seen.pop(k, None)
+            if n in self._seen:
+                return False, "replayed_nonce"
+            if len(self._seen) >= self.max_entries:
+                oldest = min(self._seen, key=self._seen.get)
+                self._seen.pop(oldest, None)
+            self._seen[n] = cur
+        return True, ""
 
 
 def unprotect_secret(stored: str) -> str:

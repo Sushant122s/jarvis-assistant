@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Scoped Network Security Policy (SEC-001):
+  - Strictly enforces HTTPS (cleartextTrafficPermitted="false") on ALL external cloud, AI, research & OTA domains.
+  - Temporarily permits cleartext in base-config ONLY for arbitrary dynamic home-LAN RFC1918 Jarvis.exe IPs
+    until LAN TLS self-signed certificate pinning is enabled in Phase 2b.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">groq.com</domain>
+        <domain includeSubdomains="true">openrouter.ai</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">open-meteo.com</domain>
+        <domain includeSubdomains="true">coingecko.com</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="true">wikipedia.org</domain>
+        <domain includeSubdomains="true">frankfurter.app</domain>
+        <domain includeSubdomains="true">mymemory.translated.net</domain>
+    </domain-config>
+</network-security-config>

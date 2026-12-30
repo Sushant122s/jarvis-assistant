@@ -157,6 +157,31 @@ def download_and_verify(url: str, expected_sha256: str, dest_path: Path, timeout
     return {"ok": True, "error": None, "path": str(dest_path)}
 
 
+def verify_manifest_integrity(manifest: dict[str, Any], current_version: str, platform: str = "windows") -> tuple[bool, str]:
+    """Validate OTA manifest structure, HTTPS download URL, 64-hex SHA-256, and anti-rollback floor."""
+    if not isinstance(manifest, dict):
+        return False, "invalid_manifest_type"
+    entry = manifest.get(platform)
+    if not isinstance(entry, dict):
+        return False, f"missing_platform_{platform}"
+    remote_v = str(entry.get("version", "")).strip()
+    if _parse_semver(remote_v) is None:
+        return False, "invalid_semver"
+    if compare_semver(current_version, remote_v) < 0:
+        return False, "rollback_rejected"
+    url = str(entry.get("url", "")).strip()
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return False, "insecure_url"
+    sha = str(entry.get("sha256", "")).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha):
+        return False, "invalid_sha256_format"
+    commit = str(manifest.get("source_commit", "")).strip()
+    if commit and not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
+        return False, "invalid_source_commit"
+    return True, ""
+
+
 def _ps_quote(value: str) -> str:
     """Safely wrap a string for PowerShell single-quoted literal (prevents injection/breaks)."""
     return "'" + str(value).replace("'", "''") + "'"

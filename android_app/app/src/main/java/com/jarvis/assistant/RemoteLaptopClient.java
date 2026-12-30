@@ -16,6 +16,31 @@ import org.json.JSONObject;
  * Wi-Fi remote link client to paired Windows Jarvis.exe (persistent revocable Bearer token).
  */
 public final class RemoteLaptopClient {
+    /** Allow only RFC1918 private LAN IPs or loopback/local hostnames for unencrypted home pairing. */
+    public static boolean isAllowedLanHost(String host) {
+        if (host == null) return false;
+        String h = host.trim().toLowerCase();
+        if (h.startsWith("https://")) return true;
+        if (h.startsWith("http://")) h = h.substring(7);
+        int slash = h.indexOf('/');
+        if (slash >= 0) h = h.substring(0, slash);
+        int colon = h.indexOf(':');
+        if (colon >= 0) h = h.substring(0, colon);
+        if (h.isEmpty()) return false;
+        if ("localhost".equals(h) || "127.0.0.1".equals(h) || h.endsWith(".local")) return true;
+        if (h.startsWith("192.168.") || h.startsWith("10.")) return true;
+        if (h.startsWith("172.")) {
+            String[] parts = h.split("\\.");
+            if (parts.length == 4) {
+                try {
+                    int second = Integer.parseInt(parts[1]);
+                    return second >= 16 && second <= 31;
+                } catch (NumberFormatException ignored) { return false; }
+            }
+        }
+        return false;
+    }
+
     private static String normalizeBase(String host) {
         String h = host == null ? "" : host.trim();
         if (h.isEmpty()) return "";
@@ -28,6 +53,9 @@ public final class RemoteLaptopClient {
         try {
             String base = normalizeBase(host);
             if (base.isEmpty()) return new JSONObject().put("ok", false).put("error", "Enter IP:port");
+            if (!isAllowedLanHost(base)) {
+                return new JSONObject().put("ok", false).put("error", "Only local Wi-Fi IP or HTTPS host allowed.");
+            }
             JSONObject body = new JSONObject()
                     .put("pin", pin == null ? "" : pin.trim())
                     .put("device_name", Build.MANUFACTURER + " " + Build.MODEL);

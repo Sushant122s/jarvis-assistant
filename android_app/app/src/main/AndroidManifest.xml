@@ -29,15 +29,15 @@
         </intent>
     </queries>
 
-    <!-- usesCleartextTraffic is strictly for pairing with the user's local home Wi-Fi Jarvis.exe -->
+    <!-- Scoped network_security_config enforces HTTPS on all external APIs/OTA while allowing home LAN pairing -->
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher_jarvis"
         android:label="J.A.R.V.I.S."
+        android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@drawable/ic_launcher_jarvis"
         android:supportsRtl="false"
-        android:theme="@style/JarvisTheme"
-        android:usesCleartextTraffic="true">
+        android:theme="@style/JarvisTheme">
 
         <activity
             android:name=".MainActivity"

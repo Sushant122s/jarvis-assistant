@@ -145,6 +145,7 @@ class JarvisServer(ThreadingHTTPServer):
         self.state_lock = threading.RLock()
         self._pin_failures: dict[str, list[float]] = {}
         self._lockouts: dict[str, float] = {}
+        self.replay_guard = security.ReplayGuard()
         self.last_tts_engine = "ready"
         self.last_ai_status = "multi_ai_ready" if (
             security.unprotect_secret(str(self.cfg.get("gemini_api_key", "")))
@@ -210,6 +211,33 @@ class JarvisServer(ThreadingHTTPServer):
             raw_token = secrets.token_urlsafe(32)
             dev = self.memory.register_device(device_name, hash_token(raw_token))
             return True, 200, {"ok": True, "token": raw_token, "device_id": dev["id"], "device_name": dev["name"]}
+
+    def attempt_unlock(self, client_ip: str, pin: str) -> tuple[bool, int, dict[str, Any]]:
+        """Rate-limited local App PIN unlock (5 failed attempts -> 60s HTTP 429 lockout)."""
+        expected = str(self.cfg.get("app_pin_hash", ""))
+        salt = str(self.cfg.get("app_pin_salt", ""))
+        if not expected:
+            return True, 200, {"ok": True, "unlocked": True}
+        bucket = f"unlock:{client_ip}"
+        now = time.time()
+        with self.state_lock:
+            locked_until = self._lockouts.get(bucket, 0.0)
+            if now < locked_until:
+                wait = int(round(locked_until - now))
+                return False, 429, {"ok": False, "unlocked": False, "error": f"Too many wrong PINs. Wait {wait}s."}
+            if hmac.compare_digest(hash_pin(str(pin or "").strip(), salt), expected):
+                self._pin_failures.pop(bucket, None)
+                self._lockouts.pop(bucket, None)
+                return True, 200, {"ok": True, "unlocked": True, "error": ""}
+            fails = [t for t in self._pin_failures.get(bucket, []) if now - t < 300]
+            fails.append(now)
+            self._pin_failures[bucket] = fails
+            if len(fails) >= _MAX_PIN_FAILS:
+                self._lockouts[bucket] = now + _LOCKOUT_SECONDS
+                self._pin_failures[bucket] = []
+                self.life.log_audit("app_pin_lockout", f"ip={client_ip}", severity="warn")
+                return False, 429, {"ok": False, "unlocked": False, "error": "Too many wrong PINs. Locked for 60s."}
+            return False, 401, {"ok": False, "unlocked": False, "error": "Wrong PIN."}
 
     def build_state_payload(self) -> dict[str, Any]:
         p = self.active_persona()
@@ -509,10 +537,18 @@ class _JarvisHandler(BaseHTTPRequestHandler):
     def _require_auth(self) -> bool:
         ip = self.client_address[0]
         auth = self.headers.get("Authorization", "")
-        if self.server.is_authorized_remote(ip, auth):
-            return True
-        self._send_json(401, {"ok": False, "error": "Unauthorized. Pair with PIN first."})
-        return False
+        if not self.server.is_authorized_remote(ip, auth):
+            self._send_json(401, {"ok": False, "error": "Unauthorized. Pair with PIN first."})
+            return False
+        # Enforce replay protection whenever client supplies timestamp/nonce headers
+        ts_hdr = self.headers.get("X-Jarvis-Timestamp", "")
+        nonce_hdr = self.headers.get("X-Jarvis-Nonce", "")
+        if ts_hdr or nonce_hdr:
+            ok, reason = self.server.replay_guard.check_and_record(ts_hdr, nonce_hdr)
+            if not ok:
+                self._send_json(401, {"ok": False, "error": f"Replay check failed: {reason}"})
+                return False
+        return True
 
     def _serve_hud_file(self, rel_path: str) -> None:
         clean_rel = urllib.parse.unquote(rel_path).lstrip("/")
@@ -1268,14 +1304,8 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "app_pin_set": True})
             return
         if path == "/api/security/unlock":
-            expected = str(self.server.cfg.get("app_pin_hash", ""))
-            salt = str(self.server.cfg.get("app_pin_salt", ""))
-            if not expected:
-                self._send_json(200, {"ok": True, "unlocked": True})
-                return
-            pin = str(body.get("pin", "")).strip()
-            ok = hmac.compare_digest(hash_pin(pin, salt), expected)
-            self._send_json(200 if ok else 401, {"ok": ok, "unlocked": ok, "error": "" if ok else "Wrong PIN."})
+            _, code, payload = self.server.attempt_unlock(self.client_address[0], str(body.get("pin", "")))
+            self._send_json(code, payload)
             return
         if path == "/api/dev/git":
             self._send_json(200, dev_helper.git_repo_summary(str(body.get("path", "."))))
