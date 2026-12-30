@@ -125,3 +125,28 @@ def cleanup_old_data(retention_days: int = 30, data_dir: Path | None = None) -> 
         "reclaimed_kb": round(reclaimed_bytes / 1024, 1),
         "summary": f"Cleanup done: {removed} old file(s) removed ({round(reclaimed_bytes / 1024, 1)} KB freed).",
     }
+
+
+def list_top_processes(limit: int = 12) -> dict[str, Any]:
+    """Return top memory-consuming background processes safely (read-only via psutil)."""
+    cap = max(1, min(30, int(limit)))
+    try:
+        import psutil  # type: ignore
+
+        items: list[dict[str, Any]] = []
+        for proc in psutil.process_iter(["pid", "name", "memory_info"]):
+            try:
+                info = proc.info
+                mem = info.get("memory_info")
+                rss_mb = round((mem.rss / (1024 * 1024)), 1) if mem else 0.0
+                items.append({
+                    "pid": int(info.get("pid") or 0),
+                    "name": str(info.get("name") or "unknown")[:60],
+                    "memory_mb": rss_mb,
+                })
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                continue
+        items.sort(key=lambda x: x["memory_mb"], reverse=True)
+        return {"ok": True, "count": len(items), "processes": items[:cap]}
+    except Exception as exc:
+        return {"ok": False, "processes": [], "error": str(exc)[:100]}

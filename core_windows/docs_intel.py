@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -131,7 +132,7 @@ def plan_organize_folder(folder: Path) -> dict[str, Any]:
 
 
 def apply_organize_folder(folder: Path, *, confirmed: bool = False) -> dict[str, Any]:
-    """Move files into category subfolders ONLY after explicit user confirmation."""
+    """Move files into category subfolders ONLY after explicit confirmation; records undo journal."""
     plan = plan_organize_folder(folder)
     if not plan["ok"]:
         return plan
@@ -143,6 +144,7 @@ def apply_organize_folder(folder: Path, *, confirmed: bool = False) -> dict[str,
             "plan": plan,
         }
     moved = 0
+    journal_moves: list[dict[str, str]] = []
     for mv in plan["moves"]:
         src = Path(mv["from"])
         dst = Path(mv["to"])
@@ -152,8 +154,36 @@ def apply_organize_folder(folder: Path, *, confirmed: bool = False) -> dict[str,
         if dst.exists():
             dst = dst.with_name(f"{dst.stem}_{int(datetime.datetime.now().timestamp())}{dst.suffix}")
         shutil.move(str(src), str(dst))
+        journal_moves.append({"from": str(src), "to": str(dst)})
         moved += 1
-    return {"ok": True, "moved": moved, "folder": str(folder)}
+    if journal_moves:
+        jpath = get_data_dir() / "last_organize_journal.json"
+        jpath.write_text(json.dumps({"folder": str(folder), "moves": journal_moves}, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "moved": moved, "folder": str(folder), "undo_available": bool(journal_moves)}
+
+
+def undo_last_organize() -> dict[str, Any]:
+    """Restore files moved by the most recent apply_organize_folder() run without overwriting."""
+    jpath = get_data_dir() / "last_organize_journal.json"
+    if not jpath.is_file():
+        return {"ok": False, "restored": 0, "error": "No organize action available to undo."}
+    try:
+        data = json.loads(jpath.read_text(encoding="utf-8"))
+    except Exception:
+        return {"ok": False, "restored": 0, "error": "Corrupt undo journal."}
+    restored = 0
+    skipped = 0
+    for mv in reversed(data.get("moves") or []):
+        orig = Path(str(mv.get("from", "")))
+        curr = Path(str(mv.get("to", "")))
+        if not curr.exists() or orig.exists():
+            skipped += 1
+            continue
+        orig.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(curr), str(orig))
+        restored += 1
+    jpath.unlink(missing_ok=True)
+    return {"ok": True, "restored": restored, "skipped": skipped, "folder": data.get("folder", "")}
 
 
 def list_reports() -> list[dict[str, Any]]:

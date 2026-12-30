@@ -722,6 +722,15 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             self._send_json(200, system_extras.list_audio_devices())
             return
 
+        if path == "/api/system/processes":
+            qs = urllib.parse.parse_qs(parsed.query)
+            try:
+                lim = int(qs.get("limit", ["12"])[0])
+            except ValueError:
+                lim = 12
+            self._send_json(200, system_extras.list_top_processes(limit=lim))
+            return
+
         if path == "/api/workflows":
             self._send_json(200, {"ok": True, "routines": self.server.workflows.list_routines()})
             return
@@ -1270,6 +1279,11 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/docs/ask":
             self._send_json(200, media_research.ask_document(str(body.get("path", "")), str(body.get("question", ""))))
+            return
+        if path == "/api/docs/undo_organize":
+            res = docs_intel.undo_last_organize()
+            self.server.life.log_audit("organize_undo", f"restored={res.get('restored', 0)}")
+            self._send_json(200, res)
             return
         if path == "/api/media/feed_alert":
             self._send_json(200, media_research.check_feed_alert(str(body.get("url", "")), str(body.get("keyword", ""))))
