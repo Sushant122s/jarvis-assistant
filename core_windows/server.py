@@ -146,6 +146,7 @@ class JarvisServer(ThreadingHTTPServer):
         self._pin_failures: dict[str, list[float]] = {}
         self._lockouts: dict[str, float] = {}
         self.replay_guard = security.ReplayGuard()
+        self.last_attempt_trace: list[dict[str, Any]] = []
         self.last_tts_engine = "ready"
         self.last_ai_status = "multi_ai_ready" if (
             security.unprotect_secret(str(self.cfg.get("gemini_api_key", "")))
@@ -362,6 +363,7 @@ class JarvisServer(ThreadingHTTPServer):
                 ollama_model=str(self.cfg.get("ollama_model", "llama3.2")),
             )
             if llm.get("ok"):
+                self.last_attempt_trace = list(llm.get("attempt_trace") or [])
                 source = llm.get("provider", "ai")
                 confidence = float(llm.get("confidence", 0.86))
                 self.last_ai_status = f"{source}_connected"
@@ -727,6 +729,14 @@ class _JarvisHandler(BaseHTTPRequestHandler):
         if path == "/api/dev/github":
             qs = urllib.parse.parse_qs(parsed.query)
             self._send_json(200, dev_helper.fetch_github_issues(qs.get("repo", [""])[0], qs.get("state", ["open"])[0]))
+            return
+
+        if path == "/api/ai/status":
+            status = brain_router.get_provider_status(self.server.cfg)
+            status["ok"] = True
+            status["last_ai_status"] = self.server.last_ai_status
+            status["last_attempt_trace"] = self.server.last_attempt_trace
+            self._send_json(200, status)
             return
 
         if path == "/api/desktop/windows":

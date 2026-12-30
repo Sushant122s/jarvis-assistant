@@ -59,10 +59,49 @@ def _ask_openai_compat(
         parsed["confidence"] = 0.85
         return parsed
     except urllib.error.HTTPError as exc:
-        err = "rate_limited" if exc.code == 429 else ("invalid_key" if exc.code in (401, 403) else f"http_{exc.code}")
+        body = ""
+        try:
+            body = exc.read().decode("utf-8", errors="ignore")
+        except Exception:
+            pass
+        err = brain_gemini._extract_error_message(body, exc.code)
         return {"ok": False, "error": err, "reply": "", "action": None, "memory_updates": []}
-    except Exception:
-        return {"ok": False, "error": "network_error", "reply": "", "action": None, "memory_updates": []}
+    except Exception as exc:
+        return {"ok": False, "error": f"network_error: {str(exc)[:100]}", "reply": "", "action": None, "memory_updates": []}
+
+
+def get_provider_status(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Return safe AI provider availability summary (never exposes API key values)."""
+    return {
+        "preferred": str(cfg.get("ai_provider", "auto") or "auto"),
+        "providers": [
+            {
+                "id": "gemini",
+                "configured": bool(str(cfg.get("gemini_api_key", "")).strip()),
+                "model": str(cfg.get("gemini_model", brain_gemini.DEFAULT_GEMINI_MODEL) or brain_gemini.DEFAULT_GEMINI_MODEL),
+            },
+            {
+                "id": "groq",
+                "configured": bool(str(cfg.get("groq_api_key", "")).strip()),
+                "model": str(cfg.get("groq_model", "llama-3.3-70b-versatile") or "llama-3.3-70b-versatile"),
+            },
+            {
+                "id": "openrouter",
+                "configured": bool(str(cfg.get("openrouter_api_key", "")).strip()),
+                "model": str(cfg.get("openrouter_model", "openrouter/free") or "openrouter/free"),
+            },
+            {
+                "id": "ollama",
+                "configured": bool(str(cfg.get("ollama_url", "")).strip()),
+                "model": str(cfg.get("ollama_model", "llama3.2") or "llama3.2"),
+            },
+            {
+                "id": "offline",
+                "configured": True,
+                "model": "hinglish-rules-v2",
+            },
+        ],
+    }
 
 
 def ask_best_provider(
@@ -94,6 +133,7 @@ def ask_best_provider(
 
     last_err = "no_provider_configured"
     fallback_used = False
+    attempt_trace: list[dict[str, Any]] = []
 
     for idx, prov in enumerate(order):
         if prov == "gemini" and gemini_key:
@@ -120,13 +160,16 @@ def ask_best_provider(
             continue
 
         if res.get("ok"):
+            attempt_trace.append({"provider": prov, "ok": True, "error": ""})
             res["provider"] = prov
             res["fallback_used"] = fallback_used or (pref != "auto" and prov != pref)
+            res["attempt_trace"] = attempt_trace
             res.setdefault("confidence", 0.86)
             res["uncertainty"] = "Verify critical facts independently." if res["confidence"] < 0.7 else ""
             return res
 
         last_err = str(res.get("error") or "provider_failed")
+        attempt_trace.append({"provider": prov, "ok": False, "error": last_err})
         fallback_used = True
 
     return {
@@ -134,6 +177,7 @@ def ask_best_provider(
         "provider": "offline",
         "error": last_err,
         "fallback_used": fallback_used,
+        "attempt_trace": attempt_trace,
         "confidence": 0.55,
     }
 

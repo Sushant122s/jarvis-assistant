@@ -283,18 +283,32 @@ public final class GeminiClient {
     public static JSONObject askBest(String userText, Persona persona, String memorySummary, String screenContext,
                                      JSONArray recentTurns, String geminiKey, String geminiModel, String groqKey) {
         String lastErr = "no_key";
+        StringBuilder trace = new StringBuilder();
         if (geminiKey != null && !geminiKey.trim().isEmpty()) {
             JSONObject g = ask(userText, persona, memorySummary, screenContext, recentTurns, geminiKey, geminiModel);
-            if (g.optBoolean("ok", false)) return g;
+            if (g.optBoolean("ok", false)) {
+                trace.append("gemini:ok");
+                try { g.put("provider_trace", trace.toString()); } catch (Exception ignored) {}
+                return g;
+            }
             lastErr = g.optString("error", lastErr);
+            trace.append("gemini:").append(lastErr);
         }
         if (groqKey != null && !groqKey.trim().isEmpty()) {
             JSONObject q = askGroq(userText, persona, memorySummary, screenContext, recentTurns, groqKey);
-            if (q.optBoolean("ok", false)) return q;
+            if (trace.length() > 0) trace.append(" -> ");
+            if (q.optBoolean("ok", false)) {
+                trace.append("groq:ok");
+                try { q.put("provider_trace", trace.toString()); } catch (Exception ignored) {}
+                return q;
+            }
             lastErr = q.optString("error", lastErr);
+            trace.append("groq:").append(lastErr);
         }
         JSONObject out = new JSONObject();
-        try { out.put("ok", false).put("error", lastErr); } catch (Exception ignored) {}
+        try {
+            out.put("ok", false).put("error", lastErr).put("provider_trace", trace.toString());
+        } catch (Exception ignored) {}
         return out;
     }
 }
