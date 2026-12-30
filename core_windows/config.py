@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "1.2.0"
+APP_VERSION: str = "1.3.0"
 OTA_REPO: str = "Sushant122s/jarvis-assistant"
 
 MOODS: dict[str, dict[str, str]] = {
@@ -95,6 +95,9 @@ def default_config() -> dict[str, Any]:
         "lan_port": 8765,
         "lan_pin_hash": "",
         "lan_pin_salt": "",
+        "app_pin_hash": "",
+        "app_pin_salt": "",
+        "retention_days": 0,
         "ota_repo": OTA_REPO,
         "city": "Delhi",
     }

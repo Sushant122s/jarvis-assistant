@@ -132,6 +132,23 @@
     createOfficeDoc: (kind, title, body, bullets = []) => req("POST", "/api/office/create", { kind, title, body, bullets }),
     weeklyReport: () => req("POST", "/api/life/weekly_report", {}),
 
+    // v1.3.0 YouTube Summary, Doc Q&A, Screen Clip, Toast, Audio Devices, Dev Helper, Routines, Retention & App Lock
+    summarizeYoutube: (url) => req("POST", "/api/media/youtube", { url }),
+    askDocument: (path, question) => req("POST", "/api/docs/ask", { path, question }),
+    captureClip: (frames = 5) => req("POST", "/api/system/clip", { frames }),
+    sendDesktopNotify: (title, message) => req("POST", "/api/system/notify", { title, message }),
+    listAudioDevices: () => req("GET", "/api/audio/devices"),
+    cleanupOldData: (days = 30) => req("POST", "/api/security/cleanup", { days }),
+    setAppPin: (pin) => req("POST", "/api/security/pin", { pin }),
+    unlockAppPin: (pin) => req("POST", "/api/security/unlock", { pin }),
+    gitSummary: (path = ".") => req("POST", "/api/dev/git", { path }),
+    analyzeLog: (text) => req("POST", "/api/dev/log", { text }),
+    listGithubIssues: (repo) => req("GET", `/api/dev/github?repo=${encodeURIComponent(repo)}`),
+    listRoutines: () => req("GET", "/api/workflows"),
+    addRoutine: (name, trigger_phrase, steps) => req("POST", "/api/workflows/add", { name, trigger_phrase, steps }),
+    runRoutine: (id) => req("POST", "/api/workflows/run", { id }),
+    delRoutine: (id) => req("DELETE", `/api/workflows/${id}`),
+
     // Android-only native helpers
     pairLaptop: (host, pin) => (isAndroid ? nativeCall("pairLaptop", { host, pin }) : Promise.resolve({ ok: false })),
     unpairLaptop: () => (isAndroid ? nativeCall("unpairLaptop") : Promise.resolve({ ok: true })),

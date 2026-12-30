@@ -516,6 +516,25 @@ public final class IntentRouter {
         } else if (lower.matches(".*\\b(news|khabar|headlines)\\b.*")) {
             actName = "get_news";
             actArgs = args();
+        } else if (lower.matches(".*\\b(qr|barcode|scan qr|qr scan|ocr)\\b.*")) {
+            actName = "scan_qr";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(read sms|sms padho|message padho|inbox padho)\\b.*")) {
+            actName = "read_sms";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(calendar|events|meeting|schedule)\\b.*\\b(batao|padho|list|dikhao|show|check)\\b.*")) {
+            actName = "calendar_list";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(calendar|event|meeting)\\b.*\\b(add|banao|create|set|lagao)\\b.*")) {
+            String title = text.replaceAll("(?i)\\b(calendar|event|meeting|add|banao|create|set|lagao|karo|mein|me|par)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            actName = "calendar_add";
+            actArgs = args("title", title.isEmpty() ? "Jarvis Event" : title);
+        } else if (lower.matches(".*\\b(find file|search file|photo dhundo|file dhundo|search photo)\\b.*")) {
+            String q = text.replaceAll("(?i)\\b(find|search|dhundo|file|photo|mere|phone|mein|me|karo)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            actName = "search_files";
+            actArgs = args("query", q);
         } else if (lower.matches(".*\\b(sms|text message)\\b.*")) {
             Matcher m = PHONE_NUM.matcher(text);
             String num = m.find() ? m.group(1).replaceAll("[\\s-]", "") : "";

@@ -312,6 +312,56 @@
       <small id="toolResult" class="hint-text"></small>
     </div>
     <div class="drawer-section">
+      <h4>YouTube Summary &amp; Doc / PDF Q&amp;A</h4>
+      <div class="inline-form">
+        <input id="ytUrlInput" class="hud-input" type="text" placeholder="YouTube URL or Video ID..." />
+        <button id="btnYtSum" class="chip-btn" type="button">Summarize</button>
+      </div>
+      <div class="inline-form" style="margin-top:6px;">
+        <input id="docPathInput" class="hud-input" type="text" placeholder="Local .pdf/.txt path..." />
+      </div>
+      <div class="inline-form" style="margin-top:4px;">
+        <input id="docQInput" class="hud-input" type="text" placeholder="Ask question from doc..." />
+        <button id="btnDocAsk" class="chip-btn" type="button">Ask</button>
+      </div>
+      <small id="mediaQaResult" class="hint-text"></small>
+    </div>
+    <div class="drawer-section">
+      <h4>Screen Clip, Dev Helper &amp; Audio</h4>
+      <div class="row-btns">
+        <button id="btnClipGif" class="chip-btn" type="button">Record Clip (.gif)</button>
+        <button id="btnToastTest" class="chip-btn" type="button">Desktop Toast</button>
+        <button id="btnAudioList" class="chip-btn" type="button">Audio Devices</button>
+      </div>
+      <div class="inline-form" style="margin-top:6px;">
+        <input id="gitPathInput" class="hud-input" type="text" placeholder="Git repo path (e.g. .)" value="." />
+        <button id="btnGitStatus" class="chip-btn" type="button">Git Status</button>
+      </div>
+      <div class="inline-form" style="margin-top:4px;">
+        <input id="ghRepoInput" class="hud-input" type="text" placeholder="owner/repo (e.g. Sushant122s/jarvis-assistant)" />
+        <button id="btnGhIssues" class="chip-btn" type="button">Issues</button>
+      </div>
+      <small id="devResult" class="hint-text"></small>
+    </div>
+    <div class="drawer-section">
+      <h4>Custom Routine Builder</h4>
+      <div class="inline-form">
+        <input id="rtName" class="hud-input" type="text" placeholder="Name (e.g. Coding)" />
+        <input id="rtTrig" class="hud-input" type="text" placeholder="Trigger (coding mode)" />
+      </div>
+      <div class="inline-form" style="margin-top:4px;">
+        <select id="rtAction" class="hud-input">
+          <option value="system_stats">System Stats</option>
+          <option value="get_weather">Weather</option>
+          <option value="get_news">News Headlines</option>
+          <option value="screenshot">Screenshot</option>
+          <option value="volume_mute">Mute Toggle</option>
+        </select>
+        <button id="btnAddRoutine" class="chip-btn" type="button">Save</button>
+      </div>
+      <ul id="routinesList" class="item-list"></ul>
+    </div>
+    <div class="drawer-section">
       <h4>Active & Recent Tasks</h4>
       <ul id="agentsList" class="item-list"></ul>
     </div>
@@ -332,6 +382,14 @@
       <button id="btnEmergencyStop" class="btn-danger" type="button" style="width:100%;">⛔ EMERGENCY STOP ALL</button>
       <label class="toggle-row" style="margin-top:6px;"><span>Incognito / Privacy Mode</span><input type="checkbox" id="togIncognito" /></label>
       <button id="btnFullBackup" class="chip-btn" type="button">Export SHA-256 Backup</button>
+      <div class="inline-form" style="margin-top:6px;">
+        <input id="retDaysInput" class="hud-input" type="number" value="30" min="1" max="3650" style="max-width:86px;" />
+        <button id="btnRetentionClean" class="chip-btn" type="button">Clean Old Cache</button>
+      </div>
+      <div class="inline-form" style="margin-top:6px;">
+        <input id="appPinInput" class="hud-input" type="password" maxlength="6" placeholder="App Lock PIN (4-6 digits)" />
+        <button id="btnSetAppPin" class="chip-btn" type="button">Set/Clear PIN</button>
+      </div>
     </div>
     <div class="drawer-section">
       <h4>Proactive Alerts</h4>
@@ -425,6 +483,7 @@
         <button id="btnAccessPerm" class="chip-btn" type="button">Accessibility (In-App)</button>
         <button id="btnNotifPerm" class="chip-btn" type="button">Notification Access</button>
       </div>
+      <label class="toggle-row" style="margin-top:8px;"><span>App Biometric / Device Lock</span><input type="checkbox" id="togAppLock" /></label>
       <label class="field-label" for="setSttLang" style="margin-top:8px;">Speech Recognition Language</label>
       <select id="setSttLang" class="hud-input">
         <option value="en-IN">Hinglish / English (en-IN)</option>

@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class Config {
-    public static final String APP_VERSION = "1.2.0";
+    public static final String APP_VERSION = "1.3.0";
     public static final String OTA_REPO = "Sushant122s/jarvis-assistant";
 
     private static final String PREFS_NAME = "jarvis_prefs";
@@ -92,6 +92,9 @@ public final class Config {
 
     public boolean isBgMode() { return prefs.getBoolean("bg_mode", false); }
     public void setBgMode(boolean v) { prefs.edit().putBoolean("bg_mode", v).apply(); }
+
+    public boolean isAppLockEnabled() { return prefs.getBoolean("app_lock_enabled", false); }
+    public void setAppLockEnabled(boolean v) { prefs.edit().putBoolean("app_lock_enabled", v).apply(); }
 
     public String getGeminiModel() { return prefs.getString("gemini_model", "gemini-2.5-flash"); }
 }

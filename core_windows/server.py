@@ -22,8 +22,10 @@ from core_windows import (
     brain_router,
     config,
     desktop_auto,
+    dev_helper,
     docs_intel,
     email_client,
+    media_research,
     office_docs,
     ota,
     persona,
@@ -32,6 +34,7 @@ from core_windows import (
     router,
     security,
     smarthome,
+    system_extras,
     translator,
     vision,
     voice,
@@ -40,6 +43,7 @@ from core_windows.life import LifeStore
 from core_windows.memory import MemoryStore
 from core_windows.scheduler import TaskScheduler
 from core_windows.telegram_bot import TelegramBotBridge
+from core_windows.workflows import WorkflowStore
 
 _MAX_BODY_BYTES = 1_048_576  # 1 MB
 _MAX_PIN_FAILS = 5
@@ -106,6 +110,8 @@ def _sanitized_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "lan_port": int(cfg.get("lan_port", 8765)),
         "lan_pin_set": bool(cfg.get("lan_pin_hash")),
         "lan_ip": get_local_lan_ip(),
+        "app_pin_set": bool(cfg.get("app_pin_hash")),
+        "retention_days": int(cfg.get("retention_days", 0) or 0),
         "ota_repo": cfg.get("ota_repo", ""),
         "city": cfg.get("city", "Delhi"),
     }
@@ -126,6 +132,7 @@ class JarvisServer(ThreadingHTTPServer):
         self.dry_run = dry_run
         self.memory = memory or MemoryStore()
         self.life = LifeStore()
+        self.workflows = WorkflowStore()
         self.scheduler = TaskScheduler()
         self.telegram = TelegramBotBridge(lambda msg: str(self.handle_chat(msg).get("reply", "Done.")))
         if not self.dry_run:
@@ -247,6 +254,25 @@ class JarvisServer(ThreadingHTTPServer):
                 "action_result": None,
                 "requires_confirm": False,
                 "source": "security_shield",
+                "confidence": 1.0,
+            }
+
+        # Check user-defined custom automation routine triggers first
+        matched_routine = self.workflows.match_trigger(clean)
+        if matched_routine is not None:
+            rres = self.workflows.execute_routine(
+                matched_routine, self.memory, str(self.cfg.get("city", "Delhi")), dry_run=self.dry_run
+            )
+            self.life.log_audit("routine_run", matched_routine["name"])
+            return {
+                "ok": True,
+                "intent": "task",
+                "mood": p["mood"],
+                "persona": p,
+                "reply": rres["summary"],
+                "action_result": rres,
+                "requires_confirm": False,
+                "source": "custom_routine",
                 "confidence": 1.0,
             }
 
@@ -449,6 +475,10 @@ class JarvisServer(ThreadingHTTPServer):
             self.life.close()
         except Exception:
             pass
+        try:
+            self.workflows.close()
+        except Exception:
+            pass
         self.server_close()
 
 
@@ -647,6 +677,19 @@ class _JarvisHandler(BaseHTTPRequestHandler):
         if path == "/api/research/ping":
             qs = urllib.parse.parse_qs(parsed.query)
             self._send_json(200, research.ping_website(qs.get("url", [""])[0]))
+            return
+
+        if path == "/api/audio/devices":
+            self._send_json(200, system_extras.list_audio_devices())
+            return
+
+        if path == "/api/workflows":
+            self._send_json(200, {"ok": True, "routines": self.server.workflows.list_routines()})
+            return
+
+        if path == "/api/dev/github":
+            qs = urllib.parse.parse_qs(parsed.query)
+            self._send_json(200, dev_helper.fetch_github_issues(qs.get("repo", [""])[0], qs.get("state", ["open"])[0]))
             return
 
         if path == "/api/desktop/windows":
@@ -1163,6 +1206,97 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             self._send_json(200, res)
             return
 
+        # --- v1.3.0: YouTube Summary, Doc Q&A, Feed Alert, Clip, Toast, Dev Helper, Routines, Retention & App Lock ---
+        if path == "/api/media/youtube":
+            self._send_json(200, media_research.summarize_youtube(str(body.get("url", ""))))
+            return
+        if path == "/api/docs/ask":
+            self._send_json(200, media_research.ask_document(str(body.get("path", "")), str(body.get("question", ""))))
+            return
+        if path == "/api/media/feed_alert":
+            self._send_json(200, media_research.check_feed_alert(str(body.get("url", "")), str(body.get("keyword", ""))))
+            return
+        if path == "/api/system/notify":
+            self._send_json(200, system_extras.send_desktop_notification(
+                str(body.get("title", "J.A.R.V.I.S.")), str(body.get("message", "")), dry_run=self.server.dry_run
+            ))
+            return
+        if path == "/api/system/clip":
+            try:
+                frames = int(body.get("frames", 5))
+            except (TypeError, ValueError):
+                frames = 5
+            self._send_json(200, system_extras.capture_screen_clip(frames=frames, dry_run=self.server.dry_run))
+            return
+        if path == "/api/security/cleanup":
+            try:
+                days = int(body.get("days", self.server.cfg.get("retention_days", 30) or 30))
+            except (TypeError, ValueError):
+                days = 30
+            res = system_extras.cleanup_old_data(retention_days=days)
+            self.server.life.log_audit("retention_cleanup", res.get("summary", ""))
+            self._send_json(200, res)
+            return
+        if path == "/api/security/pin":
+            pin = str(body.get("pin", "")).strip()
+            if not pin:
+                self.server.cfg["app_pin_hash"] = ""
+                self.server.cfg["app_pin_salt"] = ""
+                config.save_config(self.server.cfg)
+                self._send_json(200, {"ok": True, "app_pin_set": False})
+                return
+            if not (pin.isdigit() and 4 <= len(pin) <= 6):
+                self._send_json(400, {"ok": False, "error": "PIN must be 4 to 6 digits."})
+                return
+            salt = secrets.token_hex(8)
+            self.server.cfg["app_pin_salt"] = salt
+            self.server.cfg["app_pin_hash"] = hash_pin(pin, salt)
+            config.save_config(self.server.cfg)
+            self.server.life.log_audit("app_pin_set", "App Lock PIN enabled")
+            self._send_json(200, {"ok": True, "app_pin_set": True})
+            return
+        if path == "/api/security/unlock":
+            expected = str(self.server.cfg.get("app_pin_hash", ""))
+            salt = str(self.server.cfg.get("app_pin_salt", ""))
+            if not expected:
+                self._send_json(200, {"ok": True, "unlocked": True})
+                return
+            pin = str(body.get("pin", "")).strip()
+            ok = hmac.compare_digest(hash_pin(pin, salt), expected)
+            self._send_json(200 if ok else 401, {"ok": ok, "unlocked": ok, "error": "" if ok else "Wrong PIN."})
+            return
+        if path == "/api/dev/git":
+            self._send_json(200, dev_helper.git_repo_summary(str(body.get("path", "."))))
+            return
+        if path == "/api/dev/log":
+            if body.get("path"):
+                self._send_json(200, dev_helper.analyze_log_file(str(body.get("path"))))
+            else:
+                self._send_json(200, dev_helper.analyze_log_text(str(body.get("text", ""))))
+            return
+        if path == "/api/workflows/add":
+            try:
+                rt = self.server.workflows.add_routine(
+                    str(body.get("name", "")),
+                    str(body.get("trigger_phrase", "")),
+                    body.get("steps") if isinstance(body.get("steps"), list) else [],
+                )
+                self._send_json(200, {"ok": True, "routine": rt})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/workflows/run":
+            rid = int(body.get("id", 0))
+            found = next((r for r in self.server.workflows.list_routines() if r["id"] == rid), None)
+            if not found:
+                self._send_json(404, {"ok": False, "error": "Routine not found."})
+                return
+            res = self.server.workflows.execute_routine(
+                found, self.server.memory, str(self.server.cfg.get("city", "Delhi")), dry_run=self.server.dry_run
+            )
+            self._send_json(200, res)
+            return
+
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})
 
     def do_DELETE(self) -> None:  # noqa: N802
@@ -1207,6 +1341,10 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             return
         if len(parts) == 3 and parts[:2] == ["api", "scheduler"]:
             ok = self.server.scheduler.delete(int(parts[2]))
+            self._send_json(200, {"ok": ok})
+            return
+        if len(parts) == 3 and parts[:2] == ["api", "workflows"]:
+            ok = self.server.workflows.delete_routine(int(parts[2]))
             self._send_json(200, {"ok": ok})
             return
         self._send_json(404, {"ok": False, "error": "Endpoint not found"})

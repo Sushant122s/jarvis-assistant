@@ -34,6 +34,9 @@
     ["👁 Read Screen", "screen padho"],
     ["📜 Scroll Down", "scroll down"],
     ["📜 Scroll Up", "scroll up"],
+    ["📷 Scan QR", "scan qr"],
+    ["📅 Events", "calendar events batao"],
+    ["💬 Read SMS", "sms padho"],
     ["📊 Apps Count", "kitne apps hain"],
     ["📋 Clipboard", "clipboard"],
     ["₿ BTC Price", "bitcoin price"],
@@ -335,6 +338,7 @@
       if (s.laptop_host && !$("pairHost").value) $("pairHost").value = s.laptop_host;
 
       if ($("setSttLang")) $("setSttLang").value = s.stt_lang || "en-IN";
+      if ($("togAppLock")) $("togAppLock").checked = Boolean(s.app_lock_enabled);
       if ($("bgStatusText")) {
         const bgOn = Boolean(s.bg_mode);
         $("bgStatusText").textContent = bgOn
@@ -982,6 +986,76 @@
         $("toolResult").textContent = r.ok ? `Saved: ${r.name}` : "Failed";
         refreshAgentsAndReports();
       });
+      async function refreshRoutines() {
+        const ul = $("routinesList"); if (!ul) return;
+        const r = await bridge.listRoutines().catch(() => ({ routines: [] }));
+        ul.innerHTML = "";
+        (r.routines || []).forEach((rt) => {
+          const li = document.createElement("li");
+          const sp = document.createElement("span");
+          sp.textContent = `${rt.name} ("${rt.trigger_phrase}")`;
+          const row = document.createElement("div");
+          const runB = document.createElement("button"); runB.className = "mini-btn"; runB.textContent = "▶";
+          runB.onclick = async () => { const res = await bridge.runRoutine(rt.id); toast(res.summary || "Done"); };
+          const delB = document.createElement("button"); delB.className = "mini-btn"; delB.textContent = "✕";
+          delB.onclick = async () => { await bridge.delRoutine(rt.id); refreshRoutines(); };
+          row.append(runB, delB); li.append(sp, row); ul.appendChild(li);
+        });
+      }
+      refreshRoutines();
+      $("btnYtSum")?.addEventListener("click", async () => {
+        const url = $("ytUrlInput").value.trim(); if (!url) return;
+        $("mediaQaResult").textContent = "Summarizing YouTube...";
+        const r = await bridge.summarizeYoutube(url);
+        $("mediaQaResult").textContent = r.ok ? `${r.summary}${r.uncertainty ? " (" + r.uncertainty + ")" : ""}` : (r.error || "Failed");
+      });
+      $("btnDocAsk")?.addEventListener("click", async () => {
+        const p = $("docPathInput").value.trim(), q = $("docQInput").value.trim(); if (!p || !q) return;
+        const r = await bridge.askDocument(p, q);
+        $("mediaQaResult").textContent = r.ok ? `${r.answer} [${r.confidence}]` : (r.error || "Failed");
+      });
+      $("btnClipGif")?.addEventListener("click", async () => {
+        $("devResult").textContent = "Recording 5-frame clip...";
+        const r = await bridge.captureClip(5);
+        $("devResult").textContent = r.ok ? r.summary : (r.error || "Failed");
+      });
+      $("btnToastTest")?.addEventListener("click", async () => {
+        const r = await bridge.sendDesktopNotify("J.A.R.V.I.S.", "Systems online — desktop notifications active!");
+        $("devResult").textContent = r.ok ? r.summary : (r.error || "Failed");
+      });
+      $("btnAudioList")?.addEventListener("click", async () => {
+        const r = await bridge.listAudioDevices();
+        $("devResult").textContent = r.ok ? (`Audio: ${(r.devices || []).join(", ") || "none"}`) : (r.error || "Failed");
+      });
+      $("btnGitStatus")?.addEventListener("click", async () => {
+        const r = await bridge.gitSummary($("gitPathInput").value.trim() || ".");
+        $("devResult").textContent = r.ok ? `[${r.branch}] ${r.changed_count} changed · last: ${(r.recent_commits || [])[0] || "none"}` : (r.error || "Failed");
+      });
+      $("btnGhIssues")?.addEventListener("click", async () => {
+        const repo = $("ghRepoInput").value.trim(); if (!repo) return;
+        const r = await bridge.listGithubIssues(repo);
+        $("devResult").textContent = r.ok ? `${(r.items || []).length} open item(s): ${(r.items || []).slice(0, 2).map((x) => "#" + x.number + " " + x.title).join(" | ")}` : (r.error || "Failed");
+      });
+      $("btnAddRoutine")?.addEventListener("click", async () => {
+        const name = $("rtName").value.trim(), trig = $("rtTrig").value.trim(), act = $("rtAction").value;
+        if (!name || !trig) return;
+        const r = await bridge.addRoutine(name, trig, [{ name: act, args: {} }]);
+        if (r.ok) { $("rtName").value = ""; $("rtTrig").value = ""; toast("Routine saved!"); refreshRoutines(); }
+        else toast(r.error || "Failed", true);
+      });
+      $("btnRetentionClean")?.addEventListener("click", async () => {
+        const days = parseInt($("retDaysInput")?.value || "30", 10) || 30;
+        const r = await bridge.cleanupOldData(days);
+        toast(r.summary || "Cleanup done.");
+      });
+      $("btnSetAppPin")?.addEventListener("click", async () => {
+        const pin = $("appPinInput")?.value.trim() || "";
+        const r = await bridge.setAppPin(pin);
+        if (r.ok) {
+          $("appPinInput").value = "";
+          toast(r.app_pin_set ? "App Lock PIN enabled!" : "App Lock PIN cleared.");
+        } else toast(r.error || "Invalid PIN", true);
+      });
       $("btnEmergencyStop")?.addEventListener("click", async () => {
         stopSpeaking(); stopListening(); alwaysOn = false; $("btnAlwaysOn").classList.remove("on");
         const r = await bridge.emergencyStop();
@@ -1080,6 +1154,7 @@
         voice_pitch_offset: parseInt($("rngVoicePitch")?.value || "0", 10),
         voice_pitch_mul: Math.max(0.7, Math.min(1.4, 1.0 + (parseInt($("rngVoicePitch")?.value || "0", 10) / 50))),
         stt_lang: $("setSttLang")?.value || "en-IN",
+        app_lock_enabled: Boolean($("togAppLock")?.checked),
         sfx_enabled: $("togSfx").checked,
         sfx_volume: parseFloat($("rngSfxVol").value),
         tts_enabled: $("togTts").checked,

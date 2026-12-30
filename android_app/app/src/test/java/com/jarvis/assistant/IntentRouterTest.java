@@ -128,4 +128,17 @@ public class IntentRouterTest {
         assertNotNull(study.localReply);
         assertFalse(study.localReply.trim().isEmpty());
     }
+
+    @Test
+    public void v13FeaturesRouteCorrectly() {
+        assertEquals("scan_qr", IntentRouter.route("scan qr", "normal", "phone", boy).actionName);
+        assertEquals("read_sms", IntentRouter.route("sms padho", "normal", "phone", boy).actionName);
+        assertEquals("calendar_list", IntentRouter.route("calendar events batao", "normal", "phone", boy).actionName);
+        IntentRouter.Route addCal = IntentRouter.route("calendar event add dentist", "normal", "phone", boy);
+        assertEquals("calendar_add", addCal.actionName);
+        assertTrue(addCal.actionArgs.optString("title").toLowerCase().contains("dentist"));
+        IntentRouter.Route findF = IntentRouter.route("find file invoice", "normal", "phone", boy);
+        assertEquals("search_files", findF.actionName);
+        assertTrue(findF.actionArgs.optString("query").toLowerCase().contains("invoice"));
+    }
 }

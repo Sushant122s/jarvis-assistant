@@ -36,6 +36,7 @@ public final class PhoneActions {
             "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
             "scroll_screen", "type_text", "list_apps", "overlay_settings",
             "translate", "crypto_price", "accessibility_settings", "notif_settings",
+            "calendar_add", "calendar_list", "read_sms", "search_files", "scan_qr",
             "add_note", "list_notes", "add_todo", "list_todos",
             "web_search", "open_url", "get_weather", "get_news", "open_settings",
             "switch_persona", "set_mood", "stop_speaking", "memory_wipe"
@@ -484,12 +485,124 @@ public final class PhoneActions {
 
                 case "translate": {
                     String txt = a.optString("text", "").trim();
-                    String to = a.optString("to", "hi").trim();
+                    String to = a.optString("to", "hi").trim().toLowerCase();
+                    if (to.length() > 2) {
+                        if (to.startsWith("hi")) to = "hi";
+                        else if (to.startsWith("en")) to = "en";
+                        else if (to.startsWith("es") || to.startsWith("sp")) to = "es";
+                        else if (to.startsWith("fr")) to = "fr";
+                        else if (to.startsWith("de") || to.startsWith("ge")) to = "de";
+                        else if (to.startsWith("ja")) to = "ja";
+                        else if (to.startsWith("ar")) to = "ar";
+                        else if (to.startsWith("bn") || to.startsWith("be")) to = "bn";
+                        else if (to.startsWith("ta")) to = "ta";
+                        else if (to.startsWith("te")) to = "te";
+                        else if (to.startsWith("mr")) to = "mr";
+                        else to = "hi";
+                    }
+                    String src = "en".equals(to) ? "hi" : "en";
                     String url = "https://api.mymemory.translated.net/get?q=" + URLEncoder.encode(txt, "UTF-8")
-                            + "&langpair=" + URLEncoder.encode(("hi".equals(to) ? "en|hi" : "hi|en"), "UTF-8");
+                            + "&langpair=" + URLEncoder.encode(src + "|" + to, "UTF-8");
                     JSONObject resp = httpGetJson(url);
                     String tr = resp.getJSONObject("responseData").optString("translatedText", "");
                     return result(!tr.isEmpty(), tr.isEmpty() ? "Translation fail hua." : "Translation: " + tr, null, false, "");
+                }
+
+                case "calendar_add": {
+                    String title = a.optString("title", "Jarvis Event").trim();
+                    long begin = System.currentTimeMillis() + 3600_000L;
+                    Intent i = new Intent(Intent.ACTION_INSERT)
+                            .setData(android.provider.CalendarContract.Events.CONTENT_URI)
+                            .putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+                            .putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, begin + 3600_000L)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, "Calendar event '" + title + "' add karne ke liye khol diya.", null, false, "");
+                }
+
+                case "calendar_list": {
+                    if (ctx.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+                        return result(false, "Calendar permission OFF hai — App info > Permissions > Calendar allow karo.", null, false, "");
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    long now = System.currentTimeMillis();
+                    try (android.database.Cursor c = ctx.getContentResolver().query(
+                            android.provider.CalendarContract.Events.CONTENT_URI,
+                            new String[]{android.provider.CalendarContract.Events.TITLE, android.provider.CalendarContract.Events.DTSTART},
+                            android.provider.CalendarContract.Events.DTSTART + " >= ?",
+                            new String[]{String.valueOf(now)},
+                            android.provider.CalendarContract.Events.DTSTART + " ASC")) {
+                        int count = 0;
+                        while (c != null && c.moveToNext() && count < 5) {
+                            String t = c.getString(0);
+                            if (t != null && !t.trim().isEmpty()) {
+                                if (sb.length() > 0) sb.append(" | ");
+                                sb.append(t.trim());
+                                count++;
+                            }
+                        }
+                    }
+                    return result(true, sb.length() == 0 ? "Aage koi upcoming calendar event nahi hai." : "Upcoming: " + sb, null, false, "");
+                }
+
+                case "read_sms": {
+                    if (ctx.checkSelfPermission(android.Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+                        return result(false, "SMS read permission OFF hai — App info > Permissions > SMS allow karo.", null, false, "");
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    try (android.database.Cursor c = ctx.getContentResolver().query(
+                            android.provider.Telephony.Sms.Inbox.CONTENT_URI,
+                            new String[]{android.provider.Telephony.Sms.ADDRESS, android.provider.Telephony.Sms.BODY},
+                            null, null,
+                            android.provider.Telephony.Sms.DATE + " DESC")) {
+                        int count = 0;
+                        while (c != null && c.moveToNext() && count < 5) {
+                            String addr = c.getString(0);
+                            String body = c.getString(1);
+                            if (body == null) body = "";
+                            if (body.length() > 90) body = body.substring(0, 90) + "...";
+                            if (sb.length() > 0) sb.append(" | ");
+                            sb.append(addr == null ? "SMS" : addr).append(": ").append(body.replace('\n', ' '));
+                            count++;
+                        }
+                    }
+                    return result(true, sb.length() == 0 ? "Inbox khaali hai." : "Latest SMS: " + sb, null, false, "");
+                }
+
+                case "search_files": {
+                    String q = a.optString("query", "").trim();
+                    if (q.isEmpty()) return result(false, "File/photo ka naam batao.", null, false, "");
+                    StringBuilder sb = new StringBuilder();
+                    try (android.database.Cursor c = ctx.getContentResolver().query(
+                            android.provider.MediaStore.Files.getContentUri("external"),
+                            new String[]{android.provider.MediaStore.MediaColumns.DISPLAY_NAME},
+                            android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
+                            new String[]{"%" + q + "%"},
+                            android.provider.MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
+                        int count = 0;
+                        while (c != null && c.moveToNext() && count < 6) {
+                            String dn = c.getString(0);
+                            if (dn != null) {
+                                if (sb.length() > 0) sb.append(", ");
+                                sb.append(dn);
+                                count++;
+                            }
+                        }
+                    }
+                    return result(true, sb.length() == 0 ? "'" + q + "' se match karta file/photo nahi mila (storage permission check karo)." : "Found: " + sb, null, false, "");
+                }
+
+                case "scan_qr": {
+                    Intent lens = ctx.getPackageManager().getLaunchIntentForPackage("com.google.ar.lens");
+                    if (lens != null) {
+                        lens.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(lens);
+                        return result(true, "Google Lens QR/OCR scanner khol diya!", null, false, "");
+                    }
+                    Intent cam = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(cam);
+                    return result(true, "Camera khol diya — built-in QR scan mode use karo.", null, false, "");
                 }
 
                 case "crypto_price": {

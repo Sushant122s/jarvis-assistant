@@ -3,6 +3,7 @@ package com.jarvis.assistant;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -24,9 +25,11 @@ public final class MainActivity extends Activity implements SpeechController.Lis
     private static final String HUD_URL = "file:///android_asset/hud/index.html";
     private static final int REQ_PERMS = 101;
     private static final int REQ_NOTIF = 102;
+    private static final int REQ_UNLOCK = 103;
     private static final String KEY_GEMINI = "gemini_api_key";
     private static final String KEY_GROQ = "groq_api_key";
     private static final String KEY_LAPTOP_TOKEN = "laptop_token";
+    private boolean unlockedThisSession = false;
 
     private WebView webView;
     private Config cfg;
@@ -123,6 +126,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                 .put("stt_lang", cfg.getSttLang())
                 .put("continuous_listen", cfg.isContinuousListen())
                 .put("bg_mode", cfg.isBgMode())
+                .put("app_lock_enabled", cfg.isAppLockEnabled())
                 .put("bg_running", JarvisForegroundService.isRunning())
                 .put("accessibility_enabled", JarvisAccessibilityService.getInstance() != null)
                 .put("notif_enabled", JarvisNotificationListener.isConnected())
@@ -373,6 +377,10 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             if (p.has("voice_pitch_mul")) cfg.setVoicePitchMul((float) p.optDouble("voice_pitch_mul", 1.0));
                             if (p.has("stt_lang")) cfg.setSttLang(p.optString("stt_lang", "en-IN"));
                             if (p.has("bg_mode")) cfg.setBgMode(p.optBoolean("bg_mode"));
+                            if (p.has("app_lock_enabled")) {
+                                cfg.setAppLockEnabled(p.optBoolean("app_lock_enabled"));
+                                unlockedThisSession = true;
+                            }
                             if (p.has("gemini_api_key")) secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
                             if (p.has("groq_api_key")) secure.putSecret(KEY_GROQ, p.optString("groq_api_key"));
                             if (p.has("gemini_api_key") || p.has("groq_api_key")) refreshAiStatus();
@@ -491,8 +499,32 @@ public final class MainActivity extends Activity implements SpeechController.Lis
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (cfg != null && cfg.isAppLockEnabled() && !unlockedThisSession) {
+            KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            if (km != null && km.isDeviceSecure()) {
+                @SuppressWarnings("deprecation")
+                Intent lockIntent = km.createConfirmDeviceCredentialIntent(
+                        "J.A.R.V.I.S. Security Lock", "Biometric ya PIN verify karo");
+                if (lockIntent != null) startActivityForResult(lockIntent, REQ_UNLOCK);
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_UNLOCK) {
+            if (resultCode == RESULT_OK) unlockedThisSession = true;
+            else finish();
+        }
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
+        if (cfg != null && cfg.isAppLockEnabled()) unlockedThisSession = false;
         speech.stopMic();
         if (cfg.isBgMode() && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             if (!JarvisForegroundService.isRunning()) {
