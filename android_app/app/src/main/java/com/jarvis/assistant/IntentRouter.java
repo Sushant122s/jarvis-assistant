@@ -560,6 +560,24 @@ public final class IntentRouter {
             }
             actName = "set_alarm";
             actArgs = args("hour", Math.max(0, Math.min(23, hour)), "minute", Math.max(0, Math.min(59, min)));
+        } else if (lower.matches(".*\\b(device info|phone info|android version|phone model|model batao|phone details)\\b.*")) {
+            actName = "device_info";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(next song|agla gaana|next track|skip song)\\b.*")) {
+            actName = "media_control";
+            actArgs = args("command", "next");
+        } else if (lower.matches(".*\\b(previous song|pichla gaana|prev song|previous track)\\b.*")) {
+            actName = "media_control";
+            actArgs = args("command", "previous");
+        } else if (lower.matches("^(?:pause|gaana roko|music pause|resume|play pause|media toggle)$")) {
+            actName = "media_control";
+            actArgs = args("command", lower.contains("pause") || lower.contains("roko") ? "pause" : "play_pause");
+        } else if (lower.matches("^(?:share)\\s+(.+)$")) {
+            Matcher sm = Pattern.compile("^share\\s+(.+)$", Pattern.CASE_INSENSITIVE).matcher(text.trim());
+            if (sm.find()) {
+                actName = "share_text";
+                actArgs = args("text", sm.group(1).trim());
+            }
         } else if (lower.matches(".*\\b(battery|storage|status|health)\\b.*")) {
             actName = "system_stats";
             actArgs = args();

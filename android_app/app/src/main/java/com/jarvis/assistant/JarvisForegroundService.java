@@ -89,7 +89,7 @@ public final class JarvisForegroundService extends Service implements SpeechCont
         Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        return b.setContentTitle(Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood()).assistantName + " Active")
+        return b.setContentTitle(Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood(), cfg.getUserName()).assistantName + " Active")
                 .setContentText(status)
                 .setSmallIcon(R.drawable.ic_launcher_jarvis)
                 .setContentIntent(piOpen)
@@ -176,15 +176,25 @@ public final class JarvisForegroundService extends Service implements SpeechCont
         });
     }
 
+    private long getBatteryAwareRetryMs(long defaultMs) {
+        try {
+            JSONObject st = actions.getStats();
+            int bat = st.optInt("battery_percent", 100);
+            boolean plugged = st.optBoolean("battery_plugged", false);
+            if (!plugged && bat <= 15) return Math.max(defaultMs, 5000L);
+        } catch (Exception ignored) {}
+        return defaultMs;
+    }
+
     @Override
     public void onMicError(String error) {
         if (pausedByUser || !running) return;
-        // Silence / no match -> re-arm smoothly after brief delay
+        // Silence / no match -> re-arm smoothly (battery-aware backoff when <=15% unplugged)
         FloatingOrbService.syncState(this, "idle");
         updateNotif("Listening in background...");
         main.postDelayed(() -> {
             if (running && !pausedByUser) speech.startMic(cfg.getSttLang());
-        }, 1200);
+        }, getBatteryAwareRetryMs(1200));
     }
 
     @Override

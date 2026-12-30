@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
-            "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "volume_change", "volume_mute", "system_stats",
+            "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "volume_change", "volume_mute", "media_control", "system_stats", "device_info",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
             "maps_search", "share_text", "find_contact", "clipboard_get",
             "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
@@ -154,6 +154,45 @@ public final class PhoneActions {
                     JSONObject st = getStats();
                     String s = "Battery " + st.optInt("battery_percent", 0) + "%, Storage " + st.optDouble("disk_percent", 0) + "% used.";
                     return result(true, s, st, false, "");
+                }
+
+                case "device_info": {
+                    JSONObject st = getStats();
+                    String mfg = android.os.Build.MANUFACTURER == null ? "Android" : android.os.Build.MANUFACTURER;
+                    String model = android.os.Build.MODEL == null ? "Device" : android.os.Build.MODEL;
+                    String rel = android.os.Build.VERSION.RELEASE == null ? "?" : android.os.Build.VERSION.RELEASE;
+                    int sdk = android.os.Build.VERSION.SDK_INT;
+                    st.put("manufacturer", mfg).put("model", model).put("android_version", rel).put("sdk_int", sdk);
+                    String s = mfg + " " + model + ", Android " + rel + " (API " + sdk + "), Battery "
+                            + st.optInt("battery_percent", 0) + "%, Storage " + st.optDouble("disk_percent", 0) + "% used.";
+                    return result(true, s, st, false, "");
+                }
+
+                case "media_control": {
+                    AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                    String cmd = a.optString("command", "play_pause").toLowerCase().trim();
+                    int keyCode = "next".equals(cmd) ? android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+                            : ("previous".equals(cmd) || "prev".equals(cmd) ? android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                            : ("pause".equals(cmd) ? android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+                            : ("play".equals(cmd) ? android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+                            : android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)));
+                    if (am != null) {
+                        am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode));
+                        am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode));
+                    }
+                    return result(true, "Media command: " + cmd + ".", null, false, "");
+                }
+
+                case "share_text": {
+                    String txt = a.optString("text", "").trim();
+                    if (txt.isEmpty()) return result(false, "Share karne ke liye text missing hai.", null, false, "");
+                    Intent share = new Intent(Intent.ACTION_SEND)
+                            .setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, txt);
+                    Intent chooser = Intent.createChooser(share, "Share via")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(chooser);
+                    return result(true, "Share menu khol diya!", null, false, "");
                 }
 
                 case "open_app": {
@@ -722,27 +761,34 @@ public final class PhoneActions {
         APP_ALIASES.put("gallery", "photos");
     }
 
-    private Intent findInstalledAppIntent(String query) {
-        if (query == null || query.isEmpty()) return null;
-        String qRaw = query.toLowerCase().trim();
+    /** Pure scoring helper for installed-app alias + spaceless fuzzy lookup (unit-testable). */
+    public static int scoreAppMatch(String labelRaw, String pkgRaw, String queryRaw) {
+        if (queryRaw == null || queryRaw.trim().isEmpty()) return 0;
+        String qRaw = queryRaw.toLowerCase().trim();
         String q = APP_ALIASES.getOrDefault(qRaw, qRaw);
         String qNoSpace = q.replaceAll("[^a-z0-9]", "");
+        String label = labelRaw == null ? "" : labelRaw.toLowerCase().trim();
+        String labelNoSpace = label.replaceAll("[^a-z0-9]", "");
+        String pkgLow = pkgRaw == null ? "" : pkgRaw.toLowerCase();
+        if (label.equals(q) || (!qNoSpace.isEmpty() && labelNoSpace.equals(qNoSpace))) return 100;
+        if (label.startsWith(q) || (!qNoSpace.isEmpty() && labelNoSpace.startsWith(qNoSpace))) return 85;
+        if (label.contains(q) || (!qNoSpace.isEmpty() && labelNoSpace.contains(qNoSpace))) return 70;
+        if (!qNoSpace.isEmpty() && pkgLow.contains(qNoSpace)) return 55;
+        if (q.length() >= 3 && pkgLow.contains(q)) return 45;
+        return 0;
+    }
+
+    private Intent findInstalledAppIntent(String query) {
+        if (query == null || query.isEmpty()) return null;
         PackageManager pm = ctx.getPackageManager();
         Intent probe = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         String bestPkg = null;
         int bestScore = 0;
         for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(probe, 0)) {
             CharSequence labelCs = ri.loadLabel(pm);
-            String label = labelCs == null ? "" : labelCs.toString().toLowerCase().trim();
-            String labelNoSpace = label.replaceAll("[^a-z0-9]", "");
+            String label = labelCs == null ? "" : labelCs.toString();
             String pkg = ri.activityInfo != null ? ri.activityInfo.packageName : "";
-            String pkgLow = pkg.toLowerCase();
-            int score = 0;
-            if (label.equals(q) || (!qNoSpace.isEmpty() && labelNoSpace.equals(qNoSpace))) score = 100;
-            else if (label.startsWith(q) || (!qNoSpace.isEmpty() && labelNoSpace.startsWith(qNoSpace))) score = 85;
-            else if (label.contains(q) || (!qNoSpace.isEmpty() && labelNoSpace.contains(qNoSpace))) score = 70;
-            else if (!qNoSpace.isEmpty() && pkgLow.contains(qNoSpace)) score = 55;
-            else if (q.length() >= 3 && pkgLow.contains(q)) score = 45;
+            int score = scoreAppMatch(label, pkg, query);
             if (score > bestScore) {
                 bestScore = score;
                 bestPkg = pkg;

@@ -183,4 +183,26 @@ public class IntentRouterTest {
         assertEquals("open_app", ig.actionName);
         assertEquals("instagram", ig.actionArgs.optString("app").toLowerCase());
     }
+
+    @Test
+    public void p5DeviceInfoMediaAndShareRouteCleanly() {
+        assertEquals("device_info", IntentRouter.route("phone info batao", "normal", "phone", boy).actionName);
+        assertEquals("device_info", IntentRouter.route("android version", "normal", "phone", boy).actionName);
+
+        IntentRouter.Route next = IntentRouter.route("next song", "normal", "phone", boy);
+        assertEquals("media_control", next.actionName);
+        assertEquals("next", next.actionArgs.optString("command"));
+
+        IntentRouter.Route prev = IntentRouter.route("pichla gaana", "normal", "phone", boy);
+        assertEquals("media_control", prev.actionName);
+        assertEquals("previous", prev.actionArgs.optString("command"));
+
+        IntentRouter.Route pause = IntentRouter.route("pause", "normal", "phone", boy);
+        assertEquals("media_control", pause.actionName);
+        assertEquals("pause", pause.actionArgs.optString("command"));
+
+        IntentRouter.Route share = IntentRouter.route("share hello from jarvis", "normal", "phone", boy);
+        assertEquals("share_text", share.actionName);
+        assertEquals("hello from jarvis", share.actionArgs.optString("text"));
+    }
 }
