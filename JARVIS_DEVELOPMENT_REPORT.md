@@ -71,7 +71,15 @@
 - **Tests Added:** `PhoneActionsTest.java` (+2 tests: `computeBrightnessValueClampsLevelAndDelta`, `formatContactChoicesHandlesZeroOneAndMultiple`, plus `set_brightness` allowlist check).
 - **Verified Counts:** Android JUnit `39/39` (`0` failures/errors/skipped), Lint `errors=0 warnings=39` (`abortOnError = true`).
 
-## 6. Known Issues & Next Recommended Phase
-- **`REL-001` (Owner Action):** `origin/master` is still at `99ac8f5` (`v0.4.0`). Push from an interactive terminal with Git Credential Manager (`git push origin master`) and retry publishing the Draft `v2.3.0` (or next `v2.4.0`) release once GitHub responds cleanly.
+## 6. Release `v2.4.0` Packaging (Completed Locally)
+- Bumped authoritative `VERSION` to `2.4.0`, Android `versionCode` to `14`, `Config.APP_VERSION` to `2.4.0`, `README.md`, `tests/test_config.py`, and `tests/test_server.py`.
+- Rebuilt & verified both release artifacts from `58e875b`:
+  - `dist/android/Jarvis-Android-v2.4.0.apk` (`122,238 B`, SHA-256 `35148f163280304fa4fe3cdd264cffe9da1c6f41d8a717988a1ae3a0a147f1c4`, signed with permanent key `7af5145c...3fc0`).
+  - `dist/release/Jarvis-Windows-v2.4.0.zip` (`28,889,846 B`, SHA-256 `30dd5773ec18f7ca442b02a0a14c8a20f71add84dec425214e0120a46ce85134`, exe SHA-256 `8E6CA423...AC5`).
+  - `dist/release/latest.json` (`LATEST_JSON_BOM=False`) & `dist/release/SHA256SUMS.txt`.
+- **Skipped remote tag/release upload intentionally until `origin/master` is pushed** so we do not create another remote tag pointing to `99ac8f5` (`v0.4.0`).
+
+## 7. Known Issues & Next Recommended Phase
+- **`REL-001` (Owner Action):** Push `master` from an interactive terminal (`git push origin master`) so GitHub Actions CI runs and releases can tag the real `v2.4.0` commit.
 - **`SEC-002` / `SEC-003`:** LAN TLS pinning and detached Ed25519 OTA manifest signatures remain planned security upgrades.
-- **Next Phase (Phase E / Release Prep):** Physical Vivo V2321 verification of Phase B 5-tab HUD + Phase D brightness & contact disambiguation, OR build `v2.4.0` (shipping Phase B + C + D).
+- **Physical Device QA:** Attach Vivo V2321 over USB and install `dist/android/Jarvis-Android-v2.4.0.apk` to verify the Phase B 5-tab HUD, Phase C clarifications, and Phase D brightness & contact disambiguation live.

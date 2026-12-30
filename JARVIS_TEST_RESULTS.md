@@ -50,6 +50,20 @@
 
 ---
 
+## 2d. `v2.4.0` Release Package Verification (`VERSION=2.4.0`, `versionCode=14`, `source_commit=58e875b`)
+
+| Suite / Artifact | Status | Exact Evidence |
+| --- | --- | --- |
+| Python unit test suite (`tests/`) | `VERIFIED` | `Ran 85 tests in 18.828s — OK` (`PY_EXIT=0`, includes `test_version_sync.py`) |
+| Android `:app:syncSharedHud :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon` | `VERIFIED` | `BUILD SUCCESSFUL in 4m 24s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=39 failures=0 errors=0 skipped=0`, `LINT: errors=0 warnings=39` |
+| Signed Android APK (`dist/android/Jarvis-Android-v2.4.0.apk`) | `VERIFIED` | `122,238 B`, SHA-256 `35148F163280304FA4FE3CDD264CFFE9DA1C6F41D8A717988A1AE3A0A147F1C4`, signer `CN=Jarvis Local, O=Personal, C=IN` (`7af5145c2b9e623f2c7008d29caa19b18c03cb28380b73cf5a05c955329a3fc0`) |
+| Windows `dist/Jarvis/Jarvis.exe` (`v2.4.0`) | `VERIFIED` | `BUILD_EXE_EXIT=0`, SHA-256 `8E6CA423CA3F410FD367D2619362E991BD29C81CA14718A60EBFCEC6F8E35AC5`, smoke test `HEALTH=2.4.0 PROCS_OK=True PLAN_ACTION=make_call PLAN_CONFIRM=True` |
+| Windows Release Zip (`dist/release/Jarvis-Windows-v2.4.0.zip`) | `VERIFIED` | `28,889,846 B`, SHA-256 `30dd5773ec18f7ca442b02a0a14c8a20f71add84dec425214e0120a46ce85134` |
+| OTA Manifest (`dist/release/latest.json`) | `VERIFIED` | `LATEST_JSON_BOM=False`, `source_commit=58e875b451881fb60c8bcc92615a7b352095f027`, HTTPS URLs & SHA-256 match `SHA256SUMS.txt` |
+| Physical Vivo V2321 install (`v2.4.0`) | `NOT RUN` | No `adb` device attached during this build (`List of devices attached` empty) |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |
