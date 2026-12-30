@@ -115,7 +115,11 @@
   - Upgraded Windows paired devices list (`#devicesList`) to show token expiry date (`exp YYYY-MM-DD` / `legacy`) and a real **`Rotate`** button wired to `bridge.rotateDevice(d.id)` (never logs raw tokens).
 - **Verified Counts:** `HUD_STATIC_CHECK=OK` (`202` IDs, `183` refs, `0` missing), Python `86/86 OK` (`12.017s`), Android JUnit `43/43` (`0` failures/errors/skipped), Lint `errors=0 warnings=40`.
 
-## 11. Known Issues & Next Recommended Step
-- **`REL-001` (Owner Action):** Run `git push origin master` from an interactive terminal to sync `origin/master` (still at `99ac8f5`), trigger GitHub Actions CI, and publish `dist\release\*` as `v2.5.0` (or rebuild `v2.6.0` after device QA).
-- **Physical Device QA:** Connect Vivo V2321 via USB and install `dist\android\Jarvis-Android-v2.5.0.apk` to test live.
+## 11. Release `v2.6.0` Live OTA Release (Phases 5–8 + B, C, D, E, F, H)
+- Bumped authoritative `VERSION` to `2.6.0`, Android `versionCode` to `16`, `Config.APP_VERSION` to `2.6.0`, `README.md`, `tests/test_config.py`, and `tests/test_server.py`.
+- Rebuilt & verified `Jarvis-Android-v2.6.0.apk` (`125,006 B`, SHA-256 `015a31d8d22071e9cbdf844a731fe767c38f20f4b1599bdee4774d2006f2facb`, same permanent key `7af5145c...3fc0`) and `Jarvis.exe` (`HEALTH=2.6.0 PROCS_OK=True PLAN_ACTION=make_call PLAN_CONFIRM=True`).
+- Commit pushed to `origin/master` before creating tag & GitHub Release `v2.6.0` so remote tag & `latest.json` `source_commit` match the real `v2.6.0` source.
+
+## 12. Remaining Follow-Ups
+- **Physical Device QA:** Update phone via in-app **Settings → Check Updates → Update Now** (OTA) or `adb install -r dist\android\Jarvis-Android-v2.6.0.apk`.
 - **Remaining Security Upgrades:** Self-signed TLS cert pinning on home LAN HTTP pairing (`SEC-002`) and pinning a release ECDSA public key once an offline signing keypair is generated (`SEC-003`).

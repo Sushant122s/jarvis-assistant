@@ -105,6 +105,17 @@
 
 ---
 
+## 2i. `v2.6.0` Live OTA Release Verification (`VERSION=2.6.0`, `versionCode=16`)
+
+| Suite / Artifact | Status | Exact Evidence |
+| --- | --- | --- |
+| Python unit test suite (`tests/`) | `VERIFIED` | `Ran 86 tests in 12.640s — OK` (`PY_EXIT=0`, includes `test_version_sync.py`) |
+| Android `:app:syncSharedHud :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon` | `VERIFIED` | `BUILD SUCCESSFUL in 2m 17s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=43 failures=0 errors=0 skipped=0`, `LINT: errors=0 warnings=40` |
+| Signed Android APK (`dist/android/Jarvis-Android-v2.6.0.apk`) | `VERIFIED` | `125,006 B`, SHA-256 `015A31D8D22071E9CBDF844A731FE767C38F20F4B1599BDEE4774D2006F2FACB`, signer `CN=Jarvis Local, O=Personal, C=IN` (`7af5145c2b9e623f2c7008d29caa19b18c03cb28380b73cf5a05c955329a3fc0`) |
+| Windows `dist/Jarvis/Jarvis.exe` (`v2.6.0`) | `VERIFIED` | `BUILD_EXE_EXIT=0`, SHA-256 `BD8789D7363D925843B251FCC8581AE4F5656E76D4BC87D1311D3CDCD5721E0C`, smoke test `HEALTH=2.6.0 PROCS_OK=True PLAN_ACTION=make_call PLAN_CONFIRM=True` |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |
