@@ -157,19 +157,46 @@ def download_and_verify(url: str, expected_sha256: str, dest_path: Path, timeout
     return {"ok": True, "error": None, "path": str(dest_path)}
 
 
+def _ps_quote(value: str) -> str:
+    """Safely wrap a string for PowerShell single-quoted literal (prevents injection/breaks)."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def generate_swapper_script(zip_path: Path, app_dir: Path, exe_name: str = "Jarvis.exe") -> Path:
-    """Create a detached PowerShell updater script that preserves %APPDATA%\\Jarvis."""
+    """Create a detached PowerShell updater with backup/rollback that preserves %APPDATA%\\Jarvis."""
     out_dir = get_data_dir() / "ota_temp"
     out_dir.mkdir(parents=True, exist_ok=True)
     script_path = out_dir / "apply_update.ps1"
+    backup_dir = out_dir / f"backup_{APP_VERSION}"
+    z_q = _ps_quote(str(zip_path))
+    a_q = _ps_quote(str(app_dir))
+    b_q = _ps_quote(str(backup_dir))
+    e_q = _ps_quote(exe_name)
     ps = (
-        f"Start-Sleep -Seconds 2\n"
-        f"$zip = '{str(zip_path)}'\n"
-        f"$appDir = '{str(app_dir)}'\n"
-        f"$exe = Join-Path $appDir '{exe_name}'\n"
-        f"Expand-Archive -Path $zip -DestinationPath $appDir -Force\n"
-        f"Remove-Item -Path $zip -Force -ErrorAction SilentlyContinue\n"
-        f"if (Test-Path $exe) {{ Start-Process -FilePath $exe }}\n"
+        "$ErrorActionPreference = 'Stop'\n"
+        "Start-Sleep -Seconds 2\n"
+        f"$zip = {z_q}\n"
+        f"$appDir = {a_q}\n"
+        f"$backupDir = {b_q}\n"
+        f"$exe = Join-Path $appDir {e_q}\n"
+        "if (Test-Path $backupDir) { Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue }\n"
+        "if (Test-Path $appDir) {\n"
+        "  New-Item -ItemType Directory -Force -Path $backupDir | Out-Null\n"
+        "  Copy-Item -Path (Join-Path $appDir '*') -Destination $backupDir -Recurse -Force\n"
+        "}\n"
+        "try {\n"
+        "  Expand-Archive -Path $zip -DestinationPath $appDir -Force\n"
+        "  if (-not (Test-Path $exe)) { throw 'Missing executable after update extraction.' }\n"
+        "  Remove-Item -Path $zip -Force -ErrorAction SilentlyContinue\n"
+        "  Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue\n"
+        "  Start-Process -FilePath $exe\n"
+        "} catch {\n"
+        "  if (Test-Path $backupDir) {\n"
+        "    Copy-Item -Path (Join-Path $backupDir '*') -Destination $appDir -Recurse -Force\n"
+        "  }\n"
+        "  if (Test-Path $exe) { Start-Process -FilePath $exe }\n"
+        "  exit 1\n"
+        "}\n"
     )
     script_path.write_text(ps, encoding="utf-8")
     return script_path

@@ -14,6 +14,7 @@ python -m PyInstaller `
   --name "Jarvis" `
   --paths "$RepoRoot" `
   --add-data "$RepoRoot\shared_hud;shared_hud" `
+  --add-data "$RepoRoot\VERSION;." `
   --hidden-import "edge_tts" `
   --hidden-import "psutil" `
   --hidden-import "pystray" `

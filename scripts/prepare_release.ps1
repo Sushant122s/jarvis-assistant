@@ -13,12 +13,17 @@ $Root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $ReleaseDir = Join-Path $Root "dist\release"
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 
-# Read exact versions from source files
-$CfgText = Get-Content (Join-Path $Root "core_windows\config.py") -Raw
-if ($CfgText -match 'APP_VERSION:\s*str\s*=\s*"([^"]+)"') { $WinVer = $Matches[1] } else { throw "Could not read APP_VERSION from config.py" }
-
-$GradleText = Get-Content (Join-Path $Root "android_app\app\build.gradle") -Raw
-if ($GradleText -match 'versionName\s*=\s*"([^"]+)"') { $AndVer = $Matches[1] } else { throw "Could not read versionName from app/build.gradle" }
+# Read authoritative version from root VERSION file and verify zero drift across Windows + Android
+$VerFile = Join-Path $Root "VERSION"
+if (-not (Test-Path $VerFile)) { throw "Authoritative VERSION file missing at $VerFile" }
+$AuthVer = (Get-Content $VerFile -Raw).Trim()
+$ConfigJava = Get-Content (Join-Path $Root "android_app\app\src\main\java\com\jarvis\assistant\Config.java") -Raw
+if ($ConfigJava -match 'APP_VERSION\s*=\s*"([^"]+)"') { $JavaVer = $Matches[1] } else { throw "Could not read APP_VERSION from Config.java" }
+if ($JavaVer -ne $AuthVer) { throw "Version mismatch: VERSION=$AuthVer vs Config.java=$JavaVer" }
+$WinVer = $AuthVer
+$AndVer = $AuthVer
+$SourceCommit = (git -C $Root rev-parse HEAD).Trim()
+$BuiltAtUtc = (Get-Date).ToUniversalTime().ToString("o")
 
 $WinSrc = Join-Path $Root "dist\Jarvis"
 if (-not (Test-Path (Join-Path $WinSrc "Jarvis.exe"))) {
@@ -55,6 +60,8 @@ $AndBytes = (Get-Item $AndApk).Length
 Write-Host "[3/3] Generating OTA latest.json manifest..." -ForegroundColor Cyan
 $Manifest = [ordered]@{
   changelog = $Changelog
+  source_commit = $SourceCommit
+  built_at_utc = $BuiltAtUtc
   windows = [ordered]@{
     version = $WinVer
     url = "https://github.com/$Repo/releases/latest/download/$WinZipName"

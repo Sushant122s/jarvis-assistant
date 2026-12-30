@@ -78,7 +78,8 @@ class TestOta(unittest.TestCase):
 
     def test_generate_swapper_script(self):
         with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp)
+            d = Path(tmp) / "Sushant's Dir"
+            d.mkdir()
             z = d / "u.zip"
             z.write_bytes(b"zip")
             script = ota.generate_swapper_script(z, d / "app", "Jarvis.exe")
@@ -86,6 +87,19 @@ class TestOta(unittest.TestCase):
             content = script.read_text(encoding="utf-8")
             self.assertIn("Expand-Archive", content)
             self.assertIn("Jarvis.exe", content)
+            self.assertIn("backup_", content)
+            self.assertIn("catch", content)
+            self.assertIn("Sushant''s Dir", content)
+
+    @patch("urllib.request.urlopen")
+    def test_check_for_update_rejects_downgrade(self, mock_open):
+        manifest = {
+            "windows": {"version": "1.0.0", "url": "https://github.com/u/r/releases/download/v1.0.0/x.zip", "sha256": "a" * 64},
+            "changelog": "Old",
+        }
+        mock_open.return_value = _FakeResp(json.dumps(manifest).encode("utf-8"))
+        res = ota.check_for_update("2.1.0", ota_repo="u/r", platform="windows")
+        self.assertEqual(res["status"], "up_to_date")
 
 
 if __name__ == "__main__":

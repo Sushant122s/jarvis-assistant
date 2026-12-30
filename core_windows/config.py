@@ -4,10 +4,22 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "2.1.0"
+
+def _load_app_version() -> str:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    vfile = base / "VERSION"
+    if vfile.is_file():
+        val = vfile.read_text(encoding="utf-8").strip()
+        if val:
+            return val
+    return "2.1.0"
+
+
+APP_VERSION: str = _load_app_version()
 OTA_REPO: str = "Sushant122s/jarvis-assistant"
 
 MOODS: dict[str, dict[str, str]] = {

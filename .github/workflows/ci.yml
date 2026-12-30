@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [master, main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -13,9 +14,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Verify authoritative VERSION matches tag (on tag pushes)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          FILE_VER="$(tr -d '[:space:]' < VERSION)"
+          echo "Tag=$TAG_VER VERSION=$FILE_VER"
+          test "$TAG_VER" = "$FILE_VER"
       - name: Install Python test deps
-        run: pip install pillow segno pypdf python-docx openpyxl python-pptx
-      - name: Run Python unit tests
+        run: pip install edge-tts psutil pillow segno pypdf python-docx openpyxl python-pptx
+      - name: Run Python unit tests (includes VERSION drift check)
         run: python -m unittest discover -s tests -v
 
   android-checks:
@@ -29,6 +37,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Run Android unit tests and lint
+      - name: Run Android unit tests and strict Lint gate
         working-directory: android_app
         run: gradle :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain

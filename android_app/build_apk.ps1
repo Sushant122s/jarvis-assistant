@@ -46,9 +46,12 @@ $OutApk = Join-Path $AndroidRoot "app\build\outputs\apk\release\app-release.apk"
 if (-not (Test-Path $OutApk)) { throw "APK output not found at $OutApk" }
 
 $RepoDist = Resolve-Path (Join-Path $AndroidRoot "..")
+$VersionFile = Join-Path $RepoDist "VERSION"
+if (-not (Test-Path $VersionFile)) { throw "Authoritative VERSION file not found at $VersionFile" }
+$AppVer = (Get-Content $VersionFile -Raw).Trim()
 $FinalDir = Join-Path $RepoDist "dist\android"
 New-Item -ItemType Directory -Force -Path $FinalDir | Out-Null
-$FinalApk = Join-Path $FinalDir "Jarvis-Android-v2.1.0.apk"
+$FinalApk = Join-Path $FinalDir "Jarvis-Android-v$AppVer.apk"
 Copy-Item -Path $OutApk -Destination $FinalApk -Force
 
 $Bytes = (Get-Item $FinalApk).Length
