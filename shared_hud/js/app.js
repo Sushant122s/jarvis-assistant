@@ -1378,6 +1378,25 @@
         refreshState();
       });
 
+      $("btnTestLaptopLink")?.addEventListener("click", async () => {
+        sfx.click();
+        $("pairStatus").textContent = "Testing connection...";
+        try {
+          const r = await bridge.pingLaptop();
+          if (r.ok) {
+            sfx.done();
+            $("pairStatus").textContent = `Connected ✓ v${r.version || "?"} (${r.latency_ms}ms)`;
+            toast(`Laptop online (${r.latency_ms}ms)!`);
+          } else {
+            sfx.error();
+            $("pairStatus").textContent = `Offline: ${r.error || "unreachable"}`;
+            toast(r.error || "Laptop offline", true);
+          }
+        } catch (err) {
+          $("pairStatus").textContent = `Error: ${err.message}`;
+        }
+      });
+
       window.addEventListener("jarvis:native", (e) => {
         const { type, payload } = e.detail || {};
         if (type === "mic_partial" && payload.text) setCaption(payload.text);
@@ -1437,6 +1456,18 @@
   }
 
   async function init() {
+    const ecoOn = localStorage.getItem("jarvis_eco_mode") === "1";
+    document.documentElement.setAttribute("data-eco", ecoOn ? "on" : "off");
+    const ecoToggle = $("togEcoMode");
+    if (ecoToggle) {
+      ecoToggle.checked = ecoOn;
+      ecoToggle.addEventListener("change", (e) => {
+        const on = Boolean(e.target.checked);
+        localStorage.setItem("jarvis_eco_mode", on ? "1" : "0");
+        document.documentElement.setAttribute("data-eco", on ? "on" : "off");
+        toast(on ? "Eco / Low-Resource Mode: ON" : "Eco Mode: OFF (Full FX)");
+      });
+    }
     reactor = new window.ArcReactor($("reactorCanvas"));
     updateClock();
     setInterval(updateClock, 15000);

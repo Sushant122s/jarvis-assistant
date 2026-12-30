@@ -574,3 +574,13 @@ html[data-mood="roast"] .brand-name {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Phase 8 Eco / Low-Resource Mode (Pentium B960 & budget Android phones) */
+html[data-eco="on"] .scanlines,
+html[data-eco="on"] .bg-grid { display: none !important; }
+html[data-eco="on"] .topbar,
+html[data-eco="on"] .glass-card,
+html[data-eco="on"] .drawer { backdrop-filter: none !important; }
+html[data-eco="on"] *,
+html[data-eco="on"] *::before,
+html[data-eco="on"] *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
