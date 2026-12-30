@@ -42,6 +42,16 @@ class TestVoice(unittest.TestCase):
             self.assertEqual(removed, 3)
             self.assertEqual(len(list(d.glob("*.mp3"))), 2)
 
+    def test_clean_for_speech(self):
+        out = voice.clean_for_speech("F.R.I.D.A.Y. ⚡ Temp 32°C · ₹500 · 85% — ready!")
+        self.assertIn("Friday", out)
+        self.assertIn("degree celsius", out)
+        self.assertIn("rupaye", out)
+        self.assertIn("percent", out)
+        self.assertNotIn("⚡", out)
+        self.assertNotIn("°C", out)
+        self.assertNotIn("₹", out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -21,7 +23,9 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity implements SpeechController.Listener {
     private static final String HUD_URL = "file:///android_asset/hud/index.html";
     private static final int REQ_PERMS = 101;
+    private static final int REQ_NOTIF = 102;
     private static final String KEY_GEMINI = "gemini_api_key";
+    private static final String KEY_GROQ = "groq_api_key";
     private static final String KEY_LAPTOP_TOKEN = "laptop_token";
 
     private WebView webView;
@@ -43,7 +47,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
         actions = new PhoneActions(this);
         speech = new SpeechController(this, this);
 
-        lastAiStatus = secure.getSecret(KEY_GEMINI).isEmpty() ? "offline_rules" : "gemini_ready";
+        refreshAiStatus();
 
         webView = new WebView(this);
         webView.setBackgroundColor(0xFF030711);
@@ -110,10 +114,19 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                 .put("custom_assistant_name", cfg.getCustomAssistantName())
                 .put("mood", cfg.getMood())
                 .put("gemini_configured", !secure.getSecret(KEY_GEMINI).isEmpty())
+                .put("groq_configured", !secure.getSecret(KEY_GROQ).isEmpty())
                 .put("sfx_enabled", cfg.isSfxEnabled())
                 .put("sfx_volume", cfg.getSfxVolume())
                 .put("tts_enabled", cfg.isTtsEnabled())
+                .put("voice_rate_mul", cfg.getVoiceRateMul())
+                .put("voice_pitch_mul", cfg.getVoicePitchMul())
+                .put("stt_lang", cfg.getSttLang())
                 .put("continuous_listen", cfg.isContinuousListen())
+                .put("bg_mode", cfg.isBgMode())
+                .put("bg_running", JarvisForegroundService.isRunning())
+                .put("accessibility_enabled", JarvisAccessibilityService.getInstance() != null)
+                .put("notif_enabled", JarvisNotificationListener.isConnected())
+                .put("overlay_enabled", Settings.canDrawOverlays(this))
                 .put("city", cfg.getCity())
                 .put("laptop_paired", paired)
                 .put("laptop_host", laptopHost);
@@ -189,11 +202,13 @@ public final class MainActivity extends Activity implements SpeechController.Lis
         JSONObject actResult = null;
 
         String apiKey = secure.getSecret(KEY_GEMINI);
-        if (r.needsLlm && !apiKey.isEmpty()) {
-            JSONObject llm = GeminiClient.ask(text, p, memory.buildCompactSummary(cfg.getUserName()),
-                    memory.recentTurns(8), apiKey, cfg.getGeminiModel());
+        String groqKey = secure.getSecret(KEY_GROQ);
+        if (r.needsLlm && (!apiKey.isEmpty() || !groqKey.isEmpty())) {
+            JSONObject llm = GeminiClient.askBest(text, p, memory.buildCompactSummary(cfg.getUserName()),
+                    memory.recentTurns(8), apiKey, cfg.getGeminiModel(), groqKey);
             if (llm.optBoolean("ok", false)) {
-                lastAiStatus = "gemini_connected";
+                String prov = llm.optString("provider", "gemini");
+                lastAiStatus = prov + "_connected";
                 String nm = llm.optString("mood", p.mood);
                 if (!nm.equals(cfg.getMood())) { cfg.setMood(nm); p = activePersona(); }
                 reply = llm.optString("reply", reply);
@@ -264,6 +279,44 @@ public final class MainActivity extends Activity implements SpeechController.Lis
         return out;
     }
 
+    private void refreshAiStatus() {
+        lastAiStatus = !secure.getSecret(KEY_GEMINI).isEmpty() ? "gemini_ready"
+                : (!secure.getSecret(KEY_GROQ).isEmpty() ? "groq_ready" : "offline_rules");
+    }
+
+    private JSONObject startBgServices() {
+        JSONObject out = new JSONObject();
+        try {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERMS));
+                return out.put("ok", false).put("error", "Microphone permission allow karo pehle.");
+            }
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIF));
+            }
+            Intent fg = new Intent(this, JarvisForegroundService.class).setAction(JarvisForegroundService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(fg);
+            else startService(fg);
+            boolean orbStarted = false;
+            if (Settings.canDrawOverlays(this)) {
+                startService(new Intent(this, FloatingOrbService.class));
+                orbStarted = true;
+            }
+            cfg.setBgMode(true);
+            return out.put("ok", true).put("orb_started", orbStarted);
+        } catch (Exception exc) {
+            try { return out.put("ok", false).put("error", exc.getMessage() == null ? "BG start failed" : exc.getMessage()); }
+            catch (Exception ignored) { return out; }
+        }
+    }
+
+    private void stopBgServices(boolean clearPref) {
+        if (clearPref) cfg.setBgMode(false);
+        try { stopService(new Intent(this, JarvisForegroundService.class)); } catch (Exception ignored) {}
+        try { stopService(new Intent(this, FloatingOrbService.class)); } catch (Exception ignored) {}
+    }
+
     private void launchApkInstaller(File apkFile) {
         Uri uri = Uri.parse("content://" + getPackageName() + ".ota/" + apkFile.getName());
         Intent intent = new Intent(Intent.ACTION_VIEW)
@@ -318,10 +371,11 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             if (p.has("incognito_mode")) cfg.setIncognito(p.optBoolean("incognito_mode"));
                             if (p.has("voice_rate_mul")) cfg.setVoiceRateMul((float) p.optDouble("voice_rate_mul", 1.0));
                             if (p.has("voice_pitch_mul")) cfg.setVoicePitchMul((float) p.optDouble("voice_pitch_mul", 1.0));
-                            if (p.has("gemini_api_key")) {
-                                secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
-                                lastAiStatus = secure.getSecret(KEY_GEMINI).isEmpty() ? "offline_rules" : "gemini_ready";
-                            }
+                            if (p.has("stt_lang")) cfg.setSttLang(p.optString("stt_lang", "en-IN"));
+                            if (p.has("bg_mode")) cfg.setBgMode(p.optBoolean("bg_mode"));
+                            if (p.has("gemini_api_key")) secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
+                            if (p.has("groq_api_key")) secure.putSecret(KEY_GROQ, p.optString("groq_api_key"));
+                            if (p.has("gemini_api_key") || p.has("groq_api_key")) refreshAiStatus();
                             res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
                             break;
                         case "addNote": memory.addNote(p.optString("text")); res = new JSONObject().put("ok", true); break;
@@ -373,8 +427,27 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             if (res.optBoolean("ok", false)) runOnUiThread(() -> launchApkInstaller(dest));
                             break;
                         }
+                        case "startBgMode":
+                            res = startBgServices();
+                            break;
+                        case "stopBgMode":
+                            stopBgServices(true);
+                            res = new JSONObject().put("ok", true);
+                            break;
+                        case "openAccessibilitySettings":
+                            res = actions.execute("accessibility_settings", new JSONObject(), false, memory, cfg.getCity());
+                            break;
+                        case "openNotifSettings":
+                            res = actions.execute("notif_settings", new JSONObject(), false, memory, cfg.getCity());
+                            break;
+                        case "openOverlaySettings":
+                            res = actions.execute("overlay_settings", new JSONObject(), false, memory, cfg.getCity());
+                            break;
                         case "startMic":
-                            speech.startMic();
+                            if (JarvisForegroundService.isRunning()) {
+                                try { stopService(new Intent(MainActivity.this, JarvisForegroundService.class)); } catch (Exception ignored) {}
+                            }
+                            speech.startMic(cfg.getSttLang());
                             res = new JSONObject().put("ok", true);
                             break;
                         case "stopMic":
@@ -383,7 +456,8 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             break;
                         case "speak":
                             speech.speak(p.optString("text"), activePersona(), p.optBoolean("armFollowUp", false),
-                                    cfg.getLaptopHost(), secure.getSecret(KEY_LAPTOP_TOKEN));
+                                    cfg.getLaptopHost(), secure.getSecret(KEY_LAPTOP_TOKEN),
+                                    cfg.getVoiceRateMul(), cfg.getVoicePitchMul());
                             res = new JSONObject().put("ok", true);
                             break;
                         case "stopSpeak":
@@ -420,6 +494,11 @@ public final class MainActivity extends Activity implements SpeechController.Lis
     protected void onPause() {
         super.onPause();
         speech.stopMic();
+        if (cfg.isBgMode() && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (!JarvisForegroundService.isRunning()) {
+                startBgServices();
+            }
+        }
     }
 
     @Override

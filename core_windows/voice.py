@@ -65,9 +65,21 @@ def _run_edge_tts(text: str, voice_id: str, rate: str, pitch: str, out_path: Pat
     asyncio.run(_edge_tts_save(text, voice_id, rate, pitch, out_path))
 
 
+def clean_for_speech(text: str) -> str:
+    """Make acronyms, currency, symbols, and emojis sound natural in Indian TTS."""
+    s = (text or "").strip()
+    s = s.replace("F.R.I.D.A.Y.", "Friday").replace("J.A.R.V.I.S.", "Jarvis")
+    s = s.replace("°C", " degree celsius").replace("°F", " degree fahrenheit")
+    s = s.replace("₹", " rupaye ").replace("$", " dollars ").replace("%", " percent ")
+    s = s.replace("—", ", ").replace("·", ", ").replace("|", ", ").replace("`", "").replace("*", "")
+    s = re.sub(r"[\u2300-\u23FF\u2600-\u27BF\uFE0F\u200D\U00010000-\U0010ffff]", " ", s)
+    s = re.sub(r"\s+,", ",", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def synthesize_neural_mp3(text: str, persona: dict[str, Any]) -> dict[str, Any]:
     """Synthesize natural neural MP3 or return clean fallback signal."""
-    clean = (text or "").strip()
+    clean = clean_for_speech(text)
     if not clean:
         return {"ok": False, "engine": "fallback", "audio_path": None, "error": "empty_text"}
 

@@ -34,6 +34,7 @@ public final class PhoneActions {
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
             "maps_search", "share_text", "find_contact", "clipboard_get",
             "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
+            "scroll_screen", "type_text", "list_apps", "overlay_settings",
             "translate", "crypto_price", "accessibility_settings", "notif_settings",
             "add_note", "list_notes", "add_todo", "list_todos",
             "web_search", "open_url", "get_weather", "get_news", "open_settings",
@@ -432,6 +433,36 @@ public final class PhoneActions {
                     return result(ok, ok ? "'" + label + "' tap kar diya!" : "'" + label + "' screen par nahi mila.", null, false, "");
                 }
 
+                case "scroll_screen": {
+                    JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                    if (svc == null) return result(false, "Accessibility OFF hai — enable 'J.A.R.V.I.S. Control' first.", null, false, "");
+                    boolean down = !"up".equalsIgnoreCase(a.optString("direction", "down"));
+                    boolean ok = svc.scrollScreen(down);
+                    return result(ok, ok ? (down ? "Neeche scroll kar diya." : "Upar scroll kar diya.") : "Scroll area nahi mila.", null, false, "");
+                }
+
+                case "type_text": {
+                    JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                    if (svc == null) return result(false, "Accessibility OFF hai — enable 'J.A.R.V.I.S. Control' first.", null, false, "");
+                    String txt = a.optString("text", "");
+                    boolean ok = svc.typeIntoFocused(txt);
+                    return result(ok, ok ? "Type kar diya: " + txt : "Koi text box focused nahi mila.", null, false, "");
+                }
+
+                case "list_apps": {
+                    PackageManager pm = ctx.getPackageManager();
+                    Intent probe = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                    int count = pm.queryIntentActivities(probe, 0).size();
+                    return result(true, "Phone par " + count + " launcher apps accessible hain! Koi bhi naam bolke khol sakte ho.", new JSONObject().put("count", count), false, "");
+                }
+
+                case "overlay_settings": {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.getPackageName()))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(i);
+                    return result(true, "Overlay bubble permission settings khol di.", null, false, "");
+                }
+
                 case "take_screenshot": {
                     JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
                     if (svc == null) {
@@ -476,9 +507,32 @@ public final class PhoneActions {
         }
     }
 
+    private static final Map<String, String> APP_ALIASES = new HashMap<>();
+    static {
+        APP_ALIASES.put("insta", "instagram");
+        APP_ALIASES.put("wp", "whatsapp");
+        APP_ALIASES.put("whats app", "whatsapp");
+        APP_ALIASES.put("yt", "youtube");
+        APP_ALIASES.put("fb", "facebook");
+        APP_ALIASES.put("tg", "telegram");
+        APP_ALIASES.put("gpay", "google pay");
+        APP_ALIASES.put("phone pe", "phonepe");
+        APP_ALIASES.put("ff", "free fire");
+        APP_ALIASES.put("freefire", "free fire");
+        APP_ALIASES.put("bgmi", "battlegrounds");
+        APP_ALIASES.put("calc", "calculator");
+        APP_ALIASES.put("cam", "camera");
+        APP_ALIASES.put("mail", "gmail");
+        APP_ALIASES.put("playstore", "play store");
+        APP_ALIASES.put("files", "file");
+        APP_ALIASES.put("gallery", "photos");
+    }
+
     private Intent findInstalledAppIntent(String query) {
         if (query == null || query.isEmpty()) return null;
-        String q = query.toLowerCase().trim();
+        String qRaw = query.toLowerCase().trim();
+        String q = APP_ALIASES.getOrDefault(qRaw, qRaw);
+        String qNoSpace = q.replaceAll("[^a-z0-9]", "");
         PackageManager pm = ctx.getPackageManager();
         Intent probe = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         String bestPkg = null;
@@ -486,12 +540,15 @@ public final class PhoneActions {
         for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(probe, 0)) {
             CharSequence labelCs = ri.loadLabel(pm);
             String label = labelCs == null ? "" : labelCs.toString().toLowerCase().trim();
+            String labelNoSpace = label.replaceAll("[^a-z0-9]", "");
             String pkg = ri.activityInfo != null ? ri.activityInfo.packageName : "";
+            String pkgLow = pkg.toLowerCase();
             int score = 0;
-            if (label.equals(q)) score = 100;
-            else if (label.startsWith(q)) score = 80;
-            else if (label.contains(q)) score = 60;
-            else if (pkg.toLowerCase().contains(q)) score = 40;
+            if (label.equals(q) || (!qNoSpace.isEmpty() && labelNoSpace.equals(qNoSpace))) score = 100;
+            else if (label.startsWith(q) || (!qNoSpace.isEmpty() && labelNoSpace.startsWith(qNoSpace))) score = 85;
+            else if (label.contains(q) || (!qNoSpace.isEmpty() && labelNoSpace.contains(qNoSpace))) score = 70;
+            else if (!qNoSpace.isEmpty() && pkgLow.contains(qNoSpace)) score = 55;
+            else if (q.length() >= 3 && pkgLow.contains(q)) score = 45;
             if (score > bestScore) {
                 bestScore = score;
                 bestPkg = pkg;

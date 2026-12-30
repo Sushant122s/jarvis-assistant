@@ -32,6 +32,9 @@
     ["🗺 Maps", "maps kholo"],
     ["🔔 Notifications", "notifications padho"],
     ["👁 Read Screen", "screen padho"],
+    ["📜 Scroll Down", "scroll down"],
+    ["📜 Scroll Up", "scroll up"],
+    ["📊 Apps Count", "kitne apps hain"],
     ["📋 Clipboard", "clipboard"],
     ["₿ BTC Price", "bitcoin price"],
     ["⬅ Back", "back jao"],
@@ -294,6 +297,10 @@
       : "Rich offline Hinglish engine active (add free Gemini/Groq/OpenRouter keys anytime).";
     $("togSfx").checked = sfx.enabled;
     $("rngSfxVol").value = String(sfx.volume);
+    if ($("rngVoiceRate") && s.voice_rate_mul != null) $("rngVoiceRate").value = String(s.voice_rate_mul);
+    if ($("rngVoicePitch") && bridge.isAndroid && s.voice_pitch_mul != null) {
+      $("rngVoicePitch").value = String(Math.round((Number(s.voice_pitch_mul) - 1.0) * 50));
+    }
     $("togTts").checked = Boolean(s.tts_enabled);
     $("togCont").checked = continuousListen;
     $("togLan").checked = Boolean(s.lan_enabled);
@@ -326,6 +333,23 @@
       $("targetSwitch").classList.toggle("hidden", !paired);
       if (!paired) activeTarget = "phone";
       if (s.laptop_host && !$("pairHost").value) $("pairHost").value = s.laptop_host;
+
+      if ($("setSttLang")) $("setSttLang").value = s.stt_lang || "en-IN";
+      if ($("bgStatusText")) {
+        const bgOn = Boolean(s.bg_mode);
+        $("bgStatusText").textContent = bgOn
+          ? (s.bg_running ? "Background Mode: ACTIVE (listening in bg)" : "Background Mode: ON (starts when leaving app)")
+          : "Background Mode: OFF";
+      }
+      if ($("btnToggleBg")) {
+        $("btnToggleBg").textContent = s.bg_mode ? "Stop Background Mode" : "Start Background Mode";
+      }
+      if ($("permSummary")) {
+        const a = s.accessibility_enabled ? "ON" : "OFF";
+        const n = s.notif_enabled ? "ON" : "OFF";
+        const o = s.overlay_enabled ? "ON" : "OFF";
+        $("permSummary").textContent = `Accessibility: ${a} · Notifications: ${n} · Bubble: ${o}`;
+      }
     }
     renderPalette();
 
@@ -1054,6 +1078,8 @@
         email_address: $("setEmailAddr")?.value.trim() || "",
         voice_rate_mul: parseFloat($("rngVoiceRate")?.value || "1.0"),
         voice_pitch_offset: parseInt($("rngVoicePitch")?.value || "0", 10),
+        voice_pitch_mul: Math.max(0.7, Math.min(1.4, 1.0 + (parseInt($("rngVoicePitch")?.value || "0", 10) / 50))),
+        stt_lang: $("setSttLang")?.value || "en-IN",
         sfx_enabled: $("togSfx").checked,
         sfx_volume: parseFloat($("rngSfxVol").value),
         tts_enabled: $("togTts").checked,
@@ -1133,8 +1159,45 @@
       $("btnSecurity")?.classList.add("hidden");
       $("targetSwitch").classList.add("hidden");
       $("winLanSection").classList.add("hidden");
+      $("androidBgSection")?.classList.remove("hidden");
       $("androidPairSection").classList.remove("hidden");
       $("btnSyncLaptop").classList.remove("hidden");
+      $("btnToggleBg")?.addEventListener("click", async () => {
+        sfx.click();
+        try {
+          if (state?.settings?.bg_mode) {
+            await bridge.stopBgMode();
+            toast("Background Mode stopped.");
+          } else {
+            const r = await bridge.startBgMode();
+            if (r.ok) {
+              sfx.done();
+              toast(r.orb_started ? "Background Mode + Floating Bubble ON!" : "Background Mode ON! (Enable Bubble if needed)");
+            } else {
+              sfx.error();
+              toast(r.error || "Could not start background mode", true);
+            }
+          }
+          refreshState();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+      $("btnAccessPerm")?.addEventListener("click", async () => {
+        sfx.click();
+        await bridge.openAccessibilitySettings();
+        toast("Enable 'J.A.R.V.I.S. Control' for in-app actions!");
+      });
+      $("btnNotifPerm")?.addEventListener("click", async () => {
+        sfx.click();
+        await bridge.openNotifSettings();
+        toast("Enable 'J.A.R.V.I.S. Notifications' to read alerts!");
+      });
+      $("btnOverlayPerm")?.addEventListener("click", async () => {
+        sfx.click();
+        await bridge.openOverlaySettings();
+        toast("Allow 'Display over other apps' for floating bubble!");
+      });
       $("btnSyncLaptop").addEventListener("click", async () => {
         toast("Syncing with laptop...");
         try {

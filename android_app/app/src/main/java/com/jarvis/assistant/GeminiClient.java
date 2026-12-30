@@ -112,4 +112,77 @@ public final class GeminiClient {
             catch (Exception ignored) { return fail; }
         }
     }
+
+    /** Call Groq Free Tier (OpenAI-compatible llama-3.3-70b-versatile — blazing fast Hinglish!). */
+    public static JSONObject askGroq(String userText, Persona persona, String memorySummary,
+                                     JSONArray recentTurns, String apiKey) {
+        JSONObject fail = new JSONObject();
+        try {
+            if (apiKey == null || apiKey.trim().isEmpty()) {
+                return fail.put("ok", false).put("error", "missing_key");
+            }
+            JSONArray messages = new JSONArray();
+            messages.put(new JSONObject().put("role", "system").put("content", persona.buildSystemPrompt(memorySummary)));
+            if (recentTurns != null) {
+                for (int i = Math.max(0, recentTurns.length() - 8); i < recentTurns.length(); i++) {
+                    JSONObject t = recentTurns.optJSONObject(i);
+                    if (t == null) continue;
+                    String role = "assistant".equals(t.optString("role")) ? "assistant" : "user";
+                    messages.put(new JSONObject().put("role", role).put("content", t.optString("text")));
+                }
+            }
+            messages.put(new JSONObject().put("role", "user").put("content", userText));
+
+            JSONObject payload = new JSONObject()
+                    .put("model", "llama-3.3-70b-versatile")
+                    .put("messages", messages)
+                    .put("temperature", 0.75)
+                    .put("max_tokens", 320);
+
+            HttpURLConnection conn = (HttpURLConnection) new URL("https://api.groq.com/openai/v1/chat/completions").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Authorization", "Bearer " + apiKey.trim());
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = conn.getResponseCode();
+            if (code == 429) return fail.put("ok", false).put("error", "rate_limited");
+            if (code == 401 || code == 403) return fail.put("ok", false).put("error", "invalid_key");
+            if (code < 200 || code >= 300) return fail.put("ok", false).put("error", "http_" + code);
+
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+            }
+            conn.disconnect();
+            JSONObject resp = new JSONObject(sb.toString());
+            String raw = resp.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
+            JSONObject parsed = parsePayload(raw, persona.mood);
+            parsed.put("provider", "groq");
+            return parsed;
+        } catch (Exception exc) {
+            try { return fail.put("ok", false).put("error", "network_error"); }
+            catch (Exception ignored) { return fail; }
+        }
+    }
+
+    /** Try Gemini first, auto-fallback to Groq free tier! */
+    public static JSONObject askBest(String userText, Persona persona, String memorySummary,
+                                     JSONArray recentTurns, String geminiKey, String geminiModel, String groqKey) {
+        if (geminiKey != null && !geminiKey.trim().isEmpty()) {
+            JSONObject g = ask(userText, persona, memorySummary, recentTurns, geminiKey, geminiModel);
+            if (g.optBoolean("ok", false)) return g;
+        }
+        if (groqKey != null && !groqKey.trim().isEmpty()) {
+            return askGroq(userText, persona, memorySummary, recentTurns, groqKey);
+        }
+        JSONObject out = new JSONObject();
+        try { out.put("ok", false).put("error", "no_key"); } catch (Exception ignored) {}
+        return out;
+    }
 }

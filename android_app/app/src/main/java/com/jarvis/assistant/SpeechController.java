@@ -14,12 +14,16 @@ import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
- * Native Android STT (SpeechRecognizer) + TTS (paired laptop neural MP3 or offline TextToSpeech).
+ * Native Android STT (SpeechRecognizer) + natural Hinglish-aware TTS (paired laptop neural MP3
+ * or best installed hi-IN / en-IN voice) with speech-cleaning preprocessor.
  */
 public final class SpeechController {
     public interface Listener {
@@ -28,6 +32,17 @@ public final class SpeechController {
         void onMicError(String error);
         void onSpeakDone(boolean armFollowUp);
     }
+
+    private static final Pattern DEVANAGARI = Pattern.compile("[\\u0900-\\u097F]");
+    private static final Set<String> HINGLISH_WORDS = new HashSet<>(Arrays.asList(
+            "kya", "hai", "hain", "hoon", "hun", "nahi", "nhi", "bhai", "yaar", "arre", "are",
+            "kaise", "kaisa", "kaisi", "karo", "kholo", "khol", "batao", "banao", "lagao", "aaj",
+            "kal", "mausam", "gaana", "chup", "ruko", "mast", "badhiya", "bahut", "thoda", "dimaag",
+            "samajh", "sakti", "sakta", "mera", "meri", "mere", "tum", "aap", "ji", "diya", "gaya",
+            "gayi", "raha", "rahi", "bhi", "toh", "aur", "ek", "se", "haan", "han", "boliye",
+            "bolo", "rupaye", "kuch", "karna", "chalo", "sun", "suno", "neend", "dost", "chai",
+            "raat", "subah", "din", "kaam", "duniya", "zindagi", "waqt", "samay", "abhi", "zyada"
+    ));
 
     private final Context ctx;
     private final Listener listener;
@@ -44,11 +59,39 @@ public final class SpeechController {
         initTts();
     }
 
+    /** Clean acronyms, symbols, currencies, and emojis so TTS pronounces naturally. */
+    public static String cleanForSpeech(String raw) {
+        if (raw == null) return "";
+        String s = raw;
+        s = s.replace("F.R.I.D.A.Y.", "Friday").replace("J.A.R.V.I.S.", "Jarvis");
+        s = s.replace("°C", " degree celsius").replace("°F", " degree fahrenheit");
+        s = s.replace("₹", " rupaye ").replace("$", " dollars ");
+        s = s.replace("%", " percent ");
+        s = s.replace("—", ", ").replace("·", ", ").replace("|", ", ").replace("_", " ");
+        s = s.replace("`", "").replace("*", "").replace("#", "");
+        // Strip emojis / non-standard symbols while preserving Latin + Devanagari + punctuation
+        s = s.replaceAll("[^\\p{L}\\p{N}\\p{M}\\s.,!?':;()\\-]", " ");
+        s = s.replaceAll("\\s+", " ").trim();
+        return s;
+    }
+
+    /** Detect whether text is primarily Hindi / Hinglish so the hi-IN voice pronounces it cleanly. */
+    public static boolean isHindiOrHinglish(String text) {
+        if (text == null || text.isEmpty()) return false;
+        if (DEVANAGARI.matcher(text).find()) return true;
+        String[] words = text.toLowerCase(Locale.ROOT).split("[^a-zA-Z']+");
+        int hits = 0;
+        for (String w : words) {
+            if (HINGLISH_WORDS.contains(w)) hits++;
+        }
+        return hits >= 1;
+    }
+
     private void initTts() {
         tts = new TextToSpeech(ctx, status -> {
             ttsReady = (status == TextToSpeech.SUCCESS);
             if (ttsReady) {
-                tts.setLanguage(new Locale("en", "IN"));
+                tts.setLanguage(new Locale("hi", "IN"));
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String id) {}
                     @Override public void onDone(String id) { main.post(() -> listener.onSpeakDone(lastArmFollowUp)); }
@@ -59,6 +102,10 @@ public final class SpeechController {
     }
 
     public void startMic() {
+        startMic("en-IN");
+    }
+
+    public void startMic(String langCode) {
         main.post(() -> {
             stopSpeaking();
             if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
@@ -86,11 +133,18 @@ public final class SpeechController {
                     @Override public void onEvent(int t, Bundle b) {}
                 });
             }
+            String lang = (langCode == null || langCode.isEmpty()) ? "en-IN" : langCode;
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            recognizer.startListening(intent);
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 2);
+            try {
+                recognizer.startListening(intent);
+            } catch (Exception exc) {
+                listener.onMicError("start_failed");
+            }
         });
     }
 
@@ -103,9 +157,15 @@ public final class SpeechController {
     }
 
     public void speak(String text, Persona persona, boolean armFollowUp, String laptopHost, String laptopToken) {
+        speak(text, persona, armFollowUp, laptopHost, laptopToken, 1.0f, 1.0f);
+    }
+
+    public void speak(String text, Persona persona, boolean armFollowUp, String laptopHost, String laptopToken,
+                      float userRateMul, float userPitchMul) {
         stopSpeaking();
         lastArmFollowUp = armFollowUp;
-        if (text == null || text.trim().isEmpty()) {
+        String cleaned = cleanForSpeech(text);
+        if (cleaned.isEmpty()) {
             listener.onSpeakDone(false);
             return;
         }
@@ -113,15 +173,15 @@ public final class SpeechController {
         if (laptopHost != null && !laptopHost.isEmpty() && laptopToken != null && !laptopToken.isEmpty()) {
             new Thread(() -> {
                 File tmp = new File(ctx.getCacheDir(), "neural_tts.mp3");
-                if (RemoteLaptopClient.downloadNeuralTts(laptopHost, laptopToken, text, tmp)) {
+                if (RemoteLaptopClient.downloadNeuralTts(laptopHost, laptopToken, cleaned, tmp)) {
                     main.post(() -> playMp3(tmp));
                 } else {
-                    main.post(() -> speakAndroidTts(text, persona));
+                    main.post(() -> speakAndroidTts(cleaned, persona, userRateMul, userPitchMul));
                 }
             }).start();
             return;
         }
-        main.post(() -> speakAndroidTts(text, persona));
+        main.post(() -> speakAndroidTts(cleaned, persona, userRateMul, userPitchMul));
     }
 
     private void playMp3(File f) {
@@ -145,34 +205,50 @@ public final class SpeechController {
         }
     }
 
-    private void speakAndroidTts(String text, Persona persona) {
+    private void speakAndroidTts(String cleaned, Persona persona, float userRateMul, float userPitchMul) {
         if (!ttsReady || tts == null) {
             listener.onSpeakDone(false);
             return;
         }
         try {
-            tts.setSpeechRate(persona.ttsRate);
-            tts.setPitch(persona.ttsPitch);
+            float rate = Math.max(0.65f, Math.min(1.6f, persona.ttsRate * userRateMul));
+            float pitch = Math.max(0.65f, Math.min(1.5f, persona.ttsPitch * userPitchMul));
+            tts.setSpeechRate(rate);
+            tts.setPitch(pitch);
+
+            boolean wantHindi = isHindiOrHinglish(cleaned);
+            String targetLang = wantHindi ? "hi" : "en";
+            Locale targetLoc = new Locale(targetLang, "IN");
+            tts.setLanguage(targetLoc);
+
             Set<Voice> voices = tts.getVoices();
             if (voices != null) {
                 boolean wantFemale = "female".equals(persona.personaGender);
                 Voice best = null;
+                int bestScore = -1;
                 for (Voice v : voices) {
                     Locale loc = v.getLocale();
                     if (loc == null) continue;
                     String lang = loc.getLanguage();
-                    if (!"en".equals(lang) && !"hi".equals(lang)) continue;
+                    if (!targetLang.equals(lang) && !("hi".equals(targetLang) && "en".equals(lang))) continue;
                     String n = v.getName().toLowerCase(Locale.ROOT);
-                    boolean isIn = "IN".equalsIgnoreCase(loc.getCountry());
-                    boolean matchesGender = wantFemale
-                            ? (n.contains("female") || n.contains("-ind-c") || n.contains("-ind-a") || n.contains("sfg"))
-                            : (n.contains("male") || n.contains("-ind-d") || n.contains("-ind-b"));
-                    if (isIn && matchesGender) { best = v; break; }
-                    if (isIn && best == null) best = v;
+                    int score = 0;
+                    if (targetLang.equals(lang) && "IN".equalsIgnoreCase(loc.getCountry())) score += 50;
+                    else if ("IN".equalsIgnoreCase(loc.getCountry())) score += 25;
+                    if (!v.isNetworkConnectionRequired()) score += 5;
+                    // Prefer higher-quality neural/network Google voices when online
+                    if (n.contains("network") || n.contains("neural") || n.contains("wavenet")) score += 20;
+                    boolean isFemName = n.contains("female") || n.contains("hia") || n.contains("hic")
+                            || n.contains("end") || n.contains("ind-c") || n.contains("ind-a") || n.contains("sfg") || n.contains("ena");
+                    boolean isMaleName = n.contains("male") || n.contains("hib") || n.contains("hid")
+                            || n.contains("ind-b") || n.contains("ind-d") || n.contains("enc") || n.contains("enb");
+                    if (wantFemale && isFemName) score += 30;
+                    if (!wantFemale && isMaleName) score += 30;
+                    if (score > bestScore) { bestScore = score; best = v; }
                 }
                 if (best != null) tts.setVoice(best);
             }
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString());
+            tts.speak(cleaned, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString());
         } catch (Exception ignored) {
             listener.onSpeakDone(false);
         }

@@ -10,7 +10,7 @@ import org.junit.Test;
 public class OtaUpdaterTest {
     @Test
     public void devModeWhenRepoEmpty() {
-        assertEquals("dev_mode", OtaUpdater.check("1.1.0", "").optString("status"));
+        assertEquals("dev_mode", OtaUpdater.check("1.2.0", "").optString("status"));
     }
 
     @Test

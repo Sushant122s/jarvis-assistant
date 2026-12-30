@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "1.1.0"
+APP_VERSION: str = "1.2.0"
 OTA_REPO: str = "Sushant122s/jarvis-assistant"
 
 MOODS: dict[str, dict[str, str]] = {

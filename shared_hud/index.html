@@ -414,6 +414,25 @@
       <ul id="devicesList" class="item-list"></ul>
     </div>
 
+    <div class="drawer-section hidden" id="androidBgSection">
+      <h4>Background &amp; In-App Voice Control</h4>
+      <small class="hint-text" id="bgStatusText">Background Mode: OFF</small>
+      <div class="row-btns" style="margin-top:6px;">
+        <button id="btnToggleBg" class="chip-btn" type="button">Start Background Mode</button>
+        <button id="btnOverlayPerm" class="chip-btn" type="button">Floating Bubble</button>
+      </div>
+      <div class="row-btns" style="margin-top:6px;">
+        <button id="btnAccessPerm" class="chip-btn" type="button">Accessibility (In-App)</button>
+        <button id="btnNotifPerm" class="chip-btn" type="button">Notification Access</button>
+      </div>
+      <label class="field-label" for="setSttLang" style="margin-top:8px;">Speech Recognition Language</label>
+      <select id="setSttLang" class="hud-input">
+        <option value="en-IN">Hinglish / English (en-IN)</option>
+        <option value="hi-IN">Hindi (hi-IN)</option>
+      </select>
+      <small class="hint-text" id="permSummary">Accessibility / Bubble / Notifications enable karne se kisi bhi app ke andar voice se kaam hoga.</small>
+    </div>
+
     <div class="drawer-section hidden" id="androidPairSection">
       <h4>Pair with Windows Laptop (Jarvis.exe)</h4>
       <label class="field-label" for="pairHost">Laptop IP:Port</label>

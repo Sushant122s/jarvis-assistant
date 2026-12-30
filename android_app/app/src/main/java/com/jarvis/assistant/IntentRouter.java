@@ -50,7 +50,11 @@ public final class IntentRouter {
     private static final Pattern ALARM_PAT = Pattern.compile("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern PHONE_NUM = Pattern.compile("(\\+?\\d[\\d\\s-]{5,14})");
     private static final Pattern URL_PAT = Pattern.compile("(https?://\\S+)");
-    private static final Pattern OPEN_APP_PAT = Pattern.compile("^(?:please\\s+|bhai\\s+|yaar\\s+)?(?:open|launch|start)\\s+(.+)$|^(?:please\\s+|bhai\\s+|yaar\\s+)?(.+?)\\s+(?:kholo|khol|chala|chalao|open\\s*karo|open\\s*kar|start\\s*karo)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OPEN_APP_PAT = Pattern.compile(
+            "(?:open|launch|start|kholo|khol\\s*do|khol|chala\\s*do|chalao|chala|on\\s*karo|खोलो|खोल\\s*दो|चलाओ)\\s+(?:the\\s+|app\\s+|mera\\s+|meri\\s+)?([a-zA-Z0-9\\u0900-\\u097F .+\\-]{2,32})$"
+            + "|^(?:jarvis|friday|hey\\s+jarvis|hey\\s+friday|bhai|yaar|please|bro|can\\s+you|zara)?[\\s,]*(?:open|launch|start|kholo|khol\\s*do|khol)\\s+(?:the\\s+|app\\s+)?([a-zA-Z0-9\\u0900-\\u097F .+\\-]{2,32})$"
+            + "|^(?:jarvis|friday|bhai|yaar|please|bro|zara)?[\\s,]*([a-zA-Z0-9\\u0900-\\u097F .+\\-]{2,32}?)\\s+(?:kholo|khol\\s*do|khol|chala\\s*do|chalao|chala|open\\s*karo|open\\s*kar|open\\s*kr|open|start\\s*karo|on\\s*karo|खोलो|खोल\\s*दो|चलाओ)$",
+            Pattern.CASE_INSENSITIVE);
 
     private static final Random RNG = new Random();
     private static final Map<String, String> LAST_REPLY = new HashMap<>();
@@ -227,6 +231,38 @@ public final class IntentRouter {
             }, honorific, name);
         }
 
+        // Everyday Hinglish Q&A (food, sleep, study/college, movie/music, choices, cricket)
+        if (lower.matches(".*\\b(khana|khaun|bhook|bhuk|hungry|dinner|lunch|breakfast|chai|coffee|maggi)\\b.*")) {
+            return pick("food", new String[]{
+                    "Arey {h}, simple best combo: chai + maggi ya ghar ka garam khana! Waise abhi kya mood hai — spicy ya light?",
+                    "Bhook lag rahi hai toh pehle kuch solid khao {h}, khaali pet dimaag bhi lag karta hai!"
+            }, honorific, name);
+        }
+        if (lower.matches(".*\\b(neend|sleepy|so jao|sona|uthna|wake up|tired|thak)\\b.*")) {
+            return pick("sleep", new String[]{
+                    "Neend aa rahi hai toh phone side mein rakho {h}, 10 minute ke baad nahi — abhi rest lo!",
+                    "Thakaan lag rahi hai {h}? Thoda paani piyo aur stretch karo, ya power nap le lo."
+            }, honorific, name);
+        }
+        if (lower.matches(".*\\b(college|school|padhai|study|exam|homework|assignment|notes|coding|job)\\b.*")) {
+            return pick("study", new String[]{
+                    "Focus mode ON karo {h}! 25 minute sirf ek topic padho, phir 5 minute break. Batao timer laga doon?",
+                    "Chalo {h}, kaam chhota todte hain — sabse easy step se start karo, main saath hoon!"
+            }, honorific, name);
+        }
+        if (lower.matches(".*\\b(cricket|match|ipl|football|movie|film|web series|game|bgmi|free fire)\\b.*")) {
+            return pick("fun_topic", new String[]{
+                    "Full entertainment mood, {h}! Kaunsa match ya game chal raha hai aaj?",
+                    "Bolo {h}, koi game khol doon ya YouTube par highlights laga doon?"
+            }, honorific, name);
+        }
+        if (lower.matches(".*\\b(kya karun|kya karu|bore ho|bored|suggest|idea|plan batao)\\b.*")) {
+            return pick("bored", new String[]{
+                    "3 options {h}: 1) Ek mast gaana chalao, 2) 10 minute bahar walk lo, ya 3) Roast mode ON karke mujhse panga lo!",
+                    "Bore ho rahe ho toh 'joke sunao', 'shayari sunao', ya koi game kholne ko bolo {h}!"
+            }, honorific, name);
+        }
+
         // Thanks / Bye / Short ack
         if (lower.matches(".*\\b(thanks|thank you|shukriya|dhanyawad|thnx|ty)\\b.*")) {
             return pick("thx", new String[]{
@@ -361,6 +397,35 @@ public final class IntentRouter {
             actName = "maps_search";
             actArgs = args("query", place);
         }
+        // In-app Accessibility voice control (works inside ANY app in background!)
+        else if (lower.matches(".*\\b(scroll\\s*down|neeche\\s*scroll|niche\\s*scroll|scroll\\s*neeche|neeche\\s*karo)\\b.*")) {
+            actName = "scroll_screen";
+            actArgs = args("direction", "down");
+        } else if (lower.matches(".*\\b(scroll\\s*up|upar\\s*scroll|scroll\\s*upar|upar\\s*karo)\\b.*")) {
+            actName = "scroll_screen";
+            actArgs = args("direction", "up");
+        } else if (lower.matches("^(?:type|likho|write)\\s+(.+)$")) {
+            Matcher tm = Pattern.compile("^(?:type|likho|write)\\s+(.+)$", Pattern.CASE_INSENSITIVE).matcher(text.trim());
+            if (tm.find()) {
+                actName = "type_text";
+                actArgs = args("text", tm.group(1).trim());
+            }
+        } else if (lower.matches("^(?:tap|click|dabao|press)\\s+(.+)$") || lower.matches("^(.+?)\\s+(?:dabao|click\\s*karo|tap\\s*karo)$")) {
+            Matcher cm = Pattern.compile("^(?:tap|click|dabao|press)\\s+(.+)$|^(.+?)\\s+(?:dabao|click\\s*karo|tap\\s*karo)$", Pattern.CASE_INSENSITIVE).matcher(text.trim());
+            if (cm.find()) {
+                String lbl = (cm.group(1) != null ? cm.group(1) : cm.group(2)).trim();
+                if (!lbl.isEmpty()) {
+                    actName = "tap_text";
+                    actArgs = args("label", lbl);
+                }
+            }
+        } else if (lower.matches(".*\\b(send\\s*button|send\\s*dabao|hit\\s*send)\\b.*")) {
+            actName = "tap_text";
+            actArgs = args("label", "send");
+        } else if (lower.matches(".*\\b(kitne apps|list apps|installed apps|kaunse apps)\\b.*")) {
+            actName = "list_apps";
+            actArgs = args();
+        }
         // Accessibility / Notification / Contacts / Translate / Crypto / Clipboard
         else if (lower.matches(".*\\b(notifications?|notif)\\s*(padho|read|batao|dikhao|check)?\\b.*")) {
             actName = "read_notifications";
@@ -481,11 +546,14 @@ public final class IntentRouter {
                 actName = "open_url";
                 actArgs = args("url", um.group(1));
             } else {
-                // Dynamic ANY installed app open ("swiggy kholo", "open bgmi", "phonepe kholo", etc.)
+                // Dynamic ANY installed app open ("swiggy kholo", "open bgmi", "bhai zomato khol do", etc.)
                 Matcher om = OPEN_APP_PAT.matcher(text.trim());
                 if (om.find()) {
-                    String candidate = (om.group(1) != null ? om.group(1) : om.group(2)).trim();
-                    candidate = candidate.replaceAll("(?i)\\b(app|mera|meri|please|bro|bhai|yaar|ko)\\b", "").replaceAll("\\s+", " ").trim();
+                    String candidate = om.group(1) != null ? om.group(1)
+                            : (om.group(2) != null ? om.group(2) : om.group(3));
+                    candidate = (candidate == null ? "" : candidate).trim()
+                            .replaceAll("(?i)\\b(app|mera|meri|please|bro|bhai|yaar|ko|the|karo|kar|do|de)\\b", " ")
+                            .replaceAll("\\s+", " ").trim();
                     if (candidate.length() >= 2 && candidate.length() <= 35) {
                         actName = "open_app";
                         actArgs = args("app", candidate);

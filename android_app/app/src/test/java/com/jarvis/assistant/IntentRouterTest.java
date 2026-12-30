@@ -90,4 +90,42 @@ public class IntentRouterTest {
         assertEquals("make_call", r.actionName);
         assertEquals("9876543210", r.actionArgs.optString("number"));
     }
+
+    @Test
+    public void v12HinglishAppsInAppAndNaturalChat() {
+        IntentRouter.Route insta = IntentRouter.route("bhai insta khol do", "normal", "phone", boy);
+        assertEquals("open_app", insta.actionName);
+        assertEquals("insta", insta.actionArgs.optString("app").toLowerCase());
+
+        IntentRouter.Route zomato = IntentRouter.route("zomato chala do", "normal", "phone", boy);
+        assertEquals("open_app", zomato.actionName);
+        assertEquals("zomato", zomato.actionArgs.optString("app").toLowerCase());
+
+        IntentRouter.Route ff = IntentRouter.route("free fire on karo", "normal", "phone", boy);
+        assertEquals("open_app", ff.actionName);
+        assertTrue(ff.actionArgs.optString("app").toLowerCase().contains("free fire"));
+
+        IntentRouter.Route down = IntentRouter.route("scroll down", "normal", "phone", boy);
+        assertEquals("scroll_screen", down.actionName);
+        assertEquals("down", down.actionArgs.optString("direction"));
+
+        IntentRouter.Route type = IntentRouter.route("type hello bhai", "normal", "phone", boy);
+        assertEquals("type_text", type.actionName);
+        assertEquals("hello bhai", type.actionArgs.optString("text"));
+
+        IntentRouter.Route tap = IntentRouter.route("send dabao", "normal", "phone", boy);
+        assertEquals("tap_text", tap.actionName);
+        assertEquals("send", tap.actionArgs.optString("label").toLowerCase());
+
+        IntentRouter.Route apps = IntentRouter.route("kitne apps hain", "normal", "phone", boy);
+        assertEquals("list_apps", apps.actionName);
+
+        IntentRouter.Route food = IntentRouter.route("khana kya khau", "normal", "phone", boy);
+        assertNotNull(food.localReply);
+        assertFalse(food.localReply.trim().isEmpty());
+
+        IntentRouter.Route study = IntentRouter.route("padhai me mann nahi lag raha", "normal", "phone", boy);
+        assertNotNull(study.localReply);
+        assertFalse(study.localReply.trim().isEmpty());
+    }
 }

@@ -6,7 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class Config {
-    public static final String APP_VERSION = "1.1.0";
+    public static final String APP_VERSION = "1.2.0";
     public static final String OTA_REPO = "Sushant122s/jarvis-assistant";
 
     private static final String PREFS_NAME = "jarvis_prefs";
@@ -86,6 +86,12 @@ public final class Config {
 
     public float getVoicePitchMul() { return prefs.getFloat("voice_pitch_mul", 1.0f); }
     public void setVoicePitchMul(float v) { prefs.edit().putFloat("voice_pitch_mul", Math.max(0.7f, Math.min(1.4f, v))).apply(); }
+
+    public String getSttLang() { return prefs.getString("stt_lang", "en-IN"); }
+    public void setSttLang(String l) { prefs.edit().putString("stt_lang", "hi-IN".equals(l) ? "hi-IN" : "en-IN").apply(); }
+
+    public boolean isBgMode() { return prefs.getBoolean("bg_mode", false); }
+    public void setBgMode(boolean v) { prefs.edit().putBoolean("bg_mode", v).apply(); }
 
     public String getGeminiModel() { return prefs.getString("gemini_model", "gemini-2.5-flash"); }
 }

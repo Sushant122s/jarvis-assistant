@@ -135,6 +135,11 @@
     // Android-only native helpers
     pairLaptop: (host, pin) => (isAndroid ? nativeCall("pairLaptop", { host, pin }) : Promise.resolve({ ok: false })),
     unpairLaptop: () => (isAndroid ? nativeCall("unpairLaptop") : Promise.resolve({ ok: true })),
+    startBgMode: () => (isAndroid ? nativeCall("startBgMode") : Promise.resolve({ ok: false })),
+    stopBgMode: () => (isAndroid ? nativeCall("stopBgMode") : Promise.resolve({ ok: true })),
+    openAccessibilitySettings: () => (isAndroid ? nativeCall("openAccessibilitySettings") : Promise.resolve({ ok: false })),
+    openNotifSettings: () => (isAndroid ? nativeCall("openNotifSettings") : Promise.resolve({ ok: false })),
+    openOverlaySettings: () => (isAndroid ? nativeCall("openOverlaySettings") : Promise.resolve({ ok: false })),
     startNativeMic: () => (isAndroid ? nativeCall("startMic") : Promise.resolve({ ok: false })),
     stopNativeMic: () => (isAndroid ? nativeCall("stopMic") : Promise.resolve({ ok: false })),
     speakNative: (text, armFollowUp) =>
