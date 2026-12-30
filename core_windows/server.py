@@ -211,7 +211,13 @@ class JarvisServer(ThreadingHTTPServer):
             self._lockouts.pop(client_ip, None)
             raw_token = secrets.token_urlsafe(32)
             dev = self.memory.register_device(device_name, hash_token(raw_token))
-            return True, 200, {"ok": True, "token": raw_token, "device_id": dev["id"], "device_name": dev["name"]}
+            return True, 200, {
+                "ok": True,
+                "token": raw_token,
+                "device_id": dev["id"],
+                "device_name": dev["name"],
+                "expires_at": dev.get("expires_at"),
+            }
 
     def attempt_unlock(self, client_ip: str, pin: str) -> tuple[bool, int, dict[str, Any]]:
         """Rate-limited local App PIN unlock (5 failed attempts -> 60s HTTP 429 lockout)."""
@@ -1334,6 +1340,30 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             self.server.life.log_audit("app_pin_set", "App Lock PIN enabled")
             self._send_json(200, {"ok": True, "app_pin_set": True})
             return
+        if path == "/api/devices/rotate":
+            try:
+                dev_id = int(body.get("device_id", 0))
+            except (TypeError, ValueError):
+                self._send_json(400, {"ok": False, "error": "Invalid device_id"})
+                return
+            if dev_id <= 0:
+                self._send_json(400, {"ok": False, "error": "device_id required"})
+                return
+            new_token = secrets.token_urlsafe(32)
+            dev = self.server.memory.rotate_device_token(dev_id, hash_token(new_token))
+            if not dev:
+                self._send_json(404, {"ok": False, "error": "Device not found"})
+                return
+            self.server.life.log_audit("device_rotate", f"device_id={dev_id}")
+            self._send_json(200, {
+                "ok": True,
+                "token": new_token,
+                "device_id": dev["id"],
+                "device_name": dev["name"],
+                "expires_at": dev.get("expires_at"),
+            })
+            return
+
         if path == "/api/security/unlock":
             _, code, payload = self.server.attempt_unlock(self.client_address[0], str(body.get("pin", "")))
             self._send_json(code, payload)

@@ -91,7 +91,14 @@
 - **Tests Added:** `IntentRouterTest.phaseEPriorityAppInteractionsRouteCleanly` & `PhoneActionsTest.phaseESanitizersAndSpotifyUrlWork` (+2 JUnit tests).
 - **Verified Counts:** Android JUnit `41/41` (`0` failures/errors/skipped), Lint `errors=0 warnings=39`.
 
-## 8. Known Issues & Next Recommended Phase
+## 8. Phase H — Security Hardening (Completed)
+- **`core_windows/memory.py` (`SEC-002`):** Backward-compatible SQLite migration adding `expires_at REAL` to `paired_devices` (legacy rows remain valid until rotated/re-paired). Added default **30-day TTL** (`DEFAULT_TOKEN_TTL_SECONDS`), expiry rejection in `verify_device_token_hash()`, and atomic `rotate_device_token()`.
+- **`core_windows/server.py`:** `/api/pair` now returns `expires_at`; added **`POST /api/devices/rotate`** which rotates the device token, invalidates the old bearer token immediately, and logs `device_rotate` to the audit log.
+- **`android_app/.../OtaUpdater.java` (`SEC-003`):** Added `verifyManifestIntegrity()` (enforcing HTTPS URL, 64-hex SHA-256, semver validity, anti-rollback floor, and optional `source_commit` hex) wired directly into `OtaUpdater.check()`. Added pure zero-dependency **`verifyEcdsaSignature()`** using standard Java `SHA256withECDSA` (native on Android API 26+) ready for a pinned release public key once signing CI is enabled.
+- **Tests Added:** `test_security_p2.test_device_token_expiry_and_rotation` (migration + TTL + rotation + HTTP endpoint) and `OtaUpdaterTest.{manifestIntegrityAndAntiRollbackEnforced,ecdsaManifestSignatureVerificationWorks}`.
+- **Verified Counts:** Python `86/86 OK` (`19.210s`), Android JUnit `43/43` (`0` failures/errors/skipped), Lint `errors=0 warnings=40`.
+
+## 9. Known Issues & Next Recommended Phase
 - **`REL-001` (Owner Action):** Push `master` from an interactive terminal (`git push origin master`) so GitHub Actions CI runs and releases can tag the real commits.
-- **`SEC-002` / `SEC-003`:** LAN TLS pinning and detached Ed25519 OTA manifest signatures remain planned security upgrades (**Phase H**).
-- **Physical Device QA:** Attach Vivo V2321 over USB and test `v2.4.0` (or rebuild `v2.5.0` after Phase H) across the 5-tab HUD, brightness, contact disambiguation, and priority app intents.
+- **Remaining Security Upgrades:** Self-signed TLS cert pinning on home LAN HTTP pairing (`SEC-002`) and pinning the release ECDSA public key in `OtaUpdater` / `ota.py` once release-signing keypair is generated offline (`SEC-003`).
+- **Next Recommended Step:** Package **`v2.5.0`** (shipping Phase E priority-app intents + Phase H security hardening) or run physical-device QA on Vivo V2321.

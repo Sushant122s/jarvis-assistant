@@ -28,6 +28,7 @@ class MemoryStore:
 
     MAX_STYLE_TOKENS = 20
     MAX_TURNS = 200
+    DEFAULT_TOKEN_TTL_SECONDS = 30 * 24 * 3600  # 30 days
 
     def __init__(self, db_path: Path | None = None) -> None:
         self.db_path = Path(db_path) if db_path else (get_data_dir() / "jarvis_memory.db")
@@ -100,10 +101,15 @@ class MemoryStore:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
                 token_hash TEXT UNIQUE NOT NULL,
-                created_at REAL NOT NULL
+                created_at REAL NOT NULL,
+                expires_at REAL
             );
             """
         )
+        # Backward-compatible migration for pre-Phase-H DBs missing expires_at
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(paired_devices)").fetchall()}
+        if "expires_at" not in cols:
+            conn.execute("ALTER TABLE paired_devices ADD COLUMN expires_at REAL")
         conn.commit()
 
     def close(self) -> None:
@@ -303,34 +309,71 @@ class MemoryStore:
             self._conn.commit()
             return cur.rowcount > 0
 
-    # --- Paired devices ---
-    def register_device(self, name: str, token_hash: str) -> dict[str, Any]:
+    # --- Paired devices (with TTL expiry & safe token rotation) ---
+    def register_device(
+        self,
+        name: str,
+        token_hash: str,
+        ttl_seconds: float | None = DEFAULT_TOKEN_TTL_SECONDS,
+    ) -> dict[str, Any]:
         clean_name = (name or "Android Device").strip()[:64]
+        now = time.time()
+        expires_at = (now + float(ttl_seconds)) if ttl_seconds is not None else None
         with self._lock:
             self._conn.execute(
-                "INSERT INTO paired_devices(name, token_hash, created_at) VALUES(?, ?, ?) "
-                "ON CONFLICT(token_hash) DO UPDATE SET name = excluded.name",
-                (clean_name, token_hash, time.time()),
+                "INSERT INTO paired_devices(name, token_hash, created_at, expires_at) VALUES(?, ?, ?, ?) "
+                "ON CONFLICT(token_hash) DO UPDATE SET name = excluded.name, expires_at = excluded.expires_at",
+                (clean_name, token_hash, now, expires_at),
             )
             self._conn.commit()
             row = self._conn.execute(
-                "SELECT id, name, created_at FROM paired_devices WHERE token_hash = ?", (token_hash,)
+                "SELECT id, name, created_at, expires_at FROM paired_devices WHERE token_hash = ?", (token_hash,)
             ).fetchone()
             return dict(row)
 
-    def verify_device_token_hash(self, token_hash: str) -> dict[str, Any] | None:
+    def verify_device_token_hash(self, token_hash: str, *, now: float | None = None) -> dict[str, Any] | None:
         if not token_hash:
             return None
+        cur = time.time() if now is None else now
         with self._lock:
             row = self._conn.execute(
-                "SELECT id, name, created_at FROM paired_devices WHERE token_hash = ?", (token_hash,)
+                "SELECT id, name, created_at, expires_at FROM paired_devices WHERE token_hash = ?", (token_hash,)
+            ).fetchone()
+            if not row:
+                return None
+            exp = row["expires_at"]
+            if exp is not None and float(exp) < cur:
+                return None
+            return dict(row)
+
+    def rotate_device_token(
+        self,
+        device_id: int,
+        new_token_hash: str,
+        ttl_seconds: float | None = DEFAULT_TOKEN_TTL_SECONDS,
+    ) -> dict[str, Any] | None:
+        if not new_token_hash:
+            return None
+        now = time.time()
+        expires_at = (now + float(ttl_seconds)) if ttl_seconds is not None else None
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE paired_devices SET token_hash = ?, expires_at = ? WHERE id = ?",
+                (new_token_hash, expires_at, int(device_id)),
+            )
+            self._conn.commit()
+            if cur.rowcount == 0:
+                return None
+            row = self._conn.execute(
+                "SELECT id, name, created_at, expires_at FROM paired_devices WHERE id = ?",
+                (int(device_id),),
             ).fetchone()
             return dict(row) if row else None
 
     def list_devices(self) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
-                "SELECT id, name, created_at FROM paired_devices ORDER BY id DESC"
+                "SELECT id, name, created_at, expires_at FROM paired_devices ORDER BY id DESC"
             ).fetchall()
             return [dict(r) for r in rows]
 

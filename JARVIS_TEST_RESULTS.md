@@ -73,6 +73,15 @@
 
 ---
 
+## 2f. Phase H Fresh Verification Results (Token Expiry/Rotation & OTA ECDSA/Anti-Rollback)
+
+| Check | Status | Output |
+| --- | --- | --- |
+| `python -m unittest discover -s tests -q` | `VERIFIED` | `Ran 86 tests in 19.210s — OK` (`PY_EXIT=0`, includes `test_device_token_expiry_and_rotation`) |
+| `gradle :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` | `VERIFIED` | `BUILD SUCCESSFUL in 2m 47s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=43 failures=0 errors=0 skipped=0` (+2 new tests in `OtaUpdaterTest`), `LINT: errors=0 warnings=40` |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |

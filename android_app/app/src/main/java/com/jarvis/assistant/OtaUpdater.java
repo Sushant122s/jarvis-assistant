@@ -9,7 +9,12 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
 import java.security.MessageDigest;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONObject;
@@ -37,6 +42,49 @@ public final class OtaUpdater {
 
     public static boolean isHttpsUrl(String url) {
         return url != null && url.trim().toLowerCase().startsWith("https://");
+    }
+
+    /**
+     * Validate OTA manifest structure, HTTPS download URL, 64-hex SHA-256,
+     * anti-rollback semver floor, and optional source_commit hex string.
+     * Returns empty string when valid, otherwise a concise error code.
+     */
+    public static String verifyManifestIntegrity(JSONObject manifest, String currentVersion, String platform) {
+        if (manifest == null) return "invalid_manifest";
+        JSONObject entry = manifest.optJSONObject(platform);
+        if (entry == null) return "missing_platform_" + platform;
+        String latest = entry.optString("version", "").trim();
+        if (parseSemver(latest) == null) return "invalid_semver";
+        if (compareSemver(currentVersion, latest) < 0) return "rollback_rejected";
+        String dlUrl = entry.optString("url", "").trim();
+        if (!isHttpsUrl(dlUrl)) return "insecure_url";
+        String sha = entry.optString("sha256", "").trim().toLowerCase();
+        if (!sha.matches("[0-9a-f]{64}")) return "invalid_sha256_format";
+        String commit = manifest.optString("source_commit", "").trim();
+        if (!commit.isEmpty() && !commit.matches("[0-9a-fA-F]{7,40}")) return "invalid_source_commit";
+        return "";
+    }
+
+    /**
+     * Verify a detached SHA256withECDSA signature (Base64 DER) against a Base64 X.509 SPKI public key.
+     * Uses only standard java.security APIs available natively on Android API 26+.
+     */
+    public static boolean verifyEcdsaSignature(byte[] payload, String sigBase64, String spkiPublicKeyBase64) {
+        if (payload == null || sigBase64 == null || spkiPublicKeyBase64 == null) return false;
+        String sigClean = sigBase64.trim();
+        String keyClean = spkiPublicKeyBase64.trim();
+        if (sigClean.isEmpty() || keyClean.isEmpty()) return false;
+        try {
+            byte[] keyBytes = Base64.getDecoder().decode(keyClean);
+            byte[] sigBytes = Base64.getDecoder().decode(sigClean);
+            PublicKey pub = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(keyBytes));
+            Signature verifier = Signature.getInstance("SHA256withECDSA");
+            verifier.initVerify(pub);
+            verifier.update(payload);
+            return verifier.verify(sigBytes);
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     public static boolean verifySha256(File file, String expectedHex) {
@@ -78,15 +126,17 @@ public final class OtaUpdater {
             }
             conn.disconnect();
             JSONObject manifest = new JSONObject(sb.toString());
+            String integrityErr = verifyManifestIntegrity(manifest, currentVersion, "android");
+            if (!integrityErr.isEmpty()) {
+                return out.put("status", "error").put("error", integrityErr);
+            }
             JSONObject entry = manifest.optJSONObject("android");
-            if (entry == null) return out.put("status", "error").put("error", "No android entry in manifest");
             String latest = entry.optString("version", "");
             String dlUrl = entry.optString("url", "");
             String sha = entry.optString("sha256", "");
             String changelog = manifest.optString("changelog", "");
 
             if (compareSemver(currentVersion, latest) == 1) {
-                if (!isHttpsUrl(dlUrl)) return out.put("status", "error").put("error", "Insecure download URL");
                 return out.put("status", "update_available")
                         .put("current_version", currentVersion)
                         .put("latest_version", latest)

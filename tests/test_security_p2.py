@@ -83,6 +83,84 @@ class TestSecurityP2(unittest.TestCase):
                 else:
                     os.environ["JARVIS_DATA_DIR"] = old
 
+    def test_device_token_expiry_and_rotation(self):
+        import json
+        import sqlite3
+        import threading
+        import urllib.request
+        from pathlib import Path
+        from core_windows import memory as mem_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old = os.environ.get("JARVIS_DATA_DIR")
+            os.environ["JARVIS_DATA_DIR"] = tmp
+            srv = None
+            try:
+                # 1. Verify legacy pre-Phase-H DB migration adds expires_at safely
+                db_path = Path(tmp) / "jarvis_memory.db"
+                legacy = sqlite3.connect(str(db_path))
+                legacy.execute(
+                    "CREATE TABLE paired_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, created_at REAL NOT NULL)"
+                )
+                legacy.execute(
+                    "INSERT INTO paired_devices(name, token_hash, created_at) VALUES('OldPhone', 'legacyhash', 1000.0)"
+                )
+                legacy.commit()
+                legacy.close()
+
+                store = mem_mod.MemoryStore(db_path=db_path)
+                self.assertIsNotNone(store.verify_device_token_hash("legacyhash"))
+
+                # 2. Verify TTL expiry rejects expired tokens
+                dev = store.register_device("FreshPhone", "freshhash", ttl_seconds=60.0)
+                self.assertIsNotNone(dev["expires_at"])
+                self.assertIsNotNone(store.verify_device_token_hash("freshhash", now=dev["expires_at"] - 1))
+                self.assertIsNone(store.verify_device_token_hash("freshhash", now=dev["expires_at"] + 1))
+
+                # 3. Verify rotation invalidates old token immediately
+                rotated = store.rotate_device_token(dev["id"], "rotatedhash", ttl_seconds=120.0)
+                self.assertIsNotNone(rotated)
+                self.assertIsNone(store.verify_device_token_hash("freshhash"))
+                self.assertIsNotNone(store.verify_device_token_hash("rotatedhash"))
+                store.close()
+
+                # 4. Verify POST /api/devices/rotate endpoint works over HTTP
+                cfg = config.default_config()
+                cfg["lan_enabled"] = True
+                cfg["lan_pin_salt"] = "testsalt"
+                cfg["lan_pin_hash"] = hash_pin("123456", "testsalt")
+                config.save_config(cfg)
+                srv = JarvisServer(host="127.0.0.1", port=0, dry_run=True)
+                th = threading.Thread(target=srv.serve_forever, daemon=True)
+                th.start()
+                ok, code, paired = srv.attempt_pair("192.168.1.50", "123456", "Vivo")
+                self.assertTrue(ok)
+                self.assertEqual(code, 200)
+                self.assertIsNotNone(paired.get("expires_at"))
+                old_tok = paired["token"]
+
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{srv.port}/api/devices/rotate",
+                    data=json.dumps({"device_id": paired["device_id"]}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    rot = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(rot["ok"])
+                self.assertNotEqual(rot["token"], old_tok)
+                self.assertFalse(srv.is_authorized_remote("192.168.1.50", f"Bearer {old_tok}"))
+                self.assertTrue(srv.is_authorized_remote("192.168.1.50", f"Bearer {rot['token']}"))
+            finally:
+                if srv is not None:
+                    srv.shutdown()
+                    srv.close_all()
+                if old is None:
+                    os.environ.pop("JARVIS_DATA_DIR", None)
+                else:
+                    os.environ["JARVIS_DATA_DIR"] = old
+
 
 if __name__ == "__main__":
     unittest.main()
