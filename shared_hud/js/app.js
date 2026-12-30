@@ -305,9 +305,15 @@
       : "No API key needed for normal offline device use! Add free Gemini key anytime for smarter chat.";
     const aiPill = $("aiStatusPill");
     if (aiPill) {
-      const connected = s.gemini_configured || s.groq_configured;
-      aiPill.textContent = s.gemini_configured ? "GEMINI" : (s.groq_configured ? "GROQ" : "LOCAL");
-      aiPill.classList.toggle("live", connected);
+      const uname = (s.user_name || "").trim();
+      if (uname) {
+        aiPill.textContent = uname.toUpperCase();
+        aiPill.classList.remove("hidden");
+        aiPill.classList.toggle("live", Boolean(s.gemini_configured || s.groq_configured));
+      } else {
+        aiPill.textContent = "";
+        aiPill.classList.add("hidden");
+      }
     }
     $("togSfx").checked = sfx.enabled;
     $("rngSfxVol").value = String(sfx.volume);
@@ -678,6 +684,9 @@
 
       setCaption(res.reply);
       appendMsg("assistant", res.reply);
+      if (res.ai_error) {
+        toast(`AI issue: ${res.ai_error}`, true);
+      }
 
       if (res.action_result?.data?.url && res.action_result?.data?.filename) {
         $("shotImg").src = `${res.action_result.data.url}?t=${Date.now()}`;
@@ -799,7 +808,8 @@
         if (r.ok) {
           sfx.done();
           $("geminiHint").textContent = `Connected ✓ ${r.model} replied: ${r.reply || "OK"}`;
-          toast(`Gemini connected (${r.model})!`);
+          toast(`Gemini connected & saved (${r.model})!`);
+          refreshState();
         } else {
           sfx.error();
           $("geminiHint").textContent = `Failed (${r.model}): ${r.error || "Unknown error"}`;

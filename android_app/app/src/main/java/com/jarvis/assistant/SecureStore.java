@@ -42,10 +42,10 @@ public final class SecureStore {
         return kg.generateKey();
     }
 
-    public void putSecret(String key, String value) {
+    public boolean putSecret(String key, String value) {
         if (value == null || value.trim().isEmpty()) {
             prefs.edit().remove(key).apply();
-            return;
+            return true;
         }
         try {
             SecretKey sk = getOrCreateKey();
@@ -55,9 +55,9 @@ public final class SecureStore {
             byte[] ct = c.doFinal(value.trim().getBytes(StandardCharsets.UTF_8));
             String encoded = Base64.encodeToString(iv, Base64.NO_WRAP) + ":"
                     + Base64.encodeToString(ct, Base64.NO_WRAP);
-            prefs.edit().putString(key, encoded).apply();
+            return prefs.edit().putString(key, encoded).commit();
         } catch (Exception ignored) {
-            // Do not store plaintext secret on Keystore failure
+            return false;
         }
     }
 

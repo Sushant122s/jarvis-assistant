@@ -388,14 +388,61 @@ public final class IntentRouter {
         String actName = null;
         JSONObject actArgs = null;
 
+        // Multi-step: "<app> kholo aur <step>" / "open <app> and <step>"
+        Matcher multi = Pattern.compile(
+                "^(?:open|launch|start)?\\s*([a-zA-Z0-9 ]{2,24}?)\\s*(?:kholo|khol\\s*do|open)?\\s+(?:aur|and|phir|then|mein\\s+ja\\s*ke|me\\s+jake|ke\\s+andar)\\s+(.+)$",
+                Pattern.CASE_INSENSITIVE).matcher(text.trim());
+        if (multi.find() && !lower.contains("youtube") && lower.matches(".*\\b(kholo|khol\\s*do|open|launch|mein\\s+ja\\s*ke|me\\s+jake|ke\\s+andar)\\b.*")) {
+            String appPart = multi.group(1).replaceAll("(?i)\\b(jarvis|friday|bhai|yaar|please|bro|open|launch|start|kholo|khol|do)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            String doPart = multi.group(2).trim();
+            String doLow = doPart.toLowerCase(Locale.ROOT);
+            if (appPart.length() >= 2 && appPart.length() <= 24) {
+                if (doLow.matches(".*\\b(scroll\\s*down|neeche|niche)\\b.*")) {
+                    actName = "open_app_and_do";
+                    actArgs = args("app", appPart, "step", "scroll", "value", "down");
+                } else if (doLow.matches(".*\\b(scroll\\s*up|upar)\\b.*")) {
+                    actName = "open_app_and_do";
+                    actArgs = args("app", appPart, "step", "scroll", "value", "up");
+                } else if (doLow.matches(".*\\b(search|dhundo|khojo|find)\\b.*")) {
+                    String q = doPart.replaceAll("(?i)\\b(search|karo|kar|dhundo|khojo|find|par|pe|mein|me|ke\\s+baare)\\b", " ")
+                            .replaceAll("\\s+", " ").trim();
+                    actName = "open_app_and_do";
+                    actArgs = args("app", appPart, "step", "search", "value", q);
+                } else if (doLow.matches(".*\\b(type|likho|write|bhejo|send)\\b.*")) {
+                    String q = doPart.replaceAll("(?i)\\b(type|likho|write|karo|kar|bhejo|send|message|msg)\\b", " ")
+                            .replaceAll("\\s+", " ").trim();
+                    actName = "open_app_and_do";
+                    actArgs = args("app", appPart, "step", "type", "value", q);
+                } else if (doLow.matches(".*\\b(tap|click|dabao|press)\\b.*")) {
+                    String q = doPart.replaceAll("(?i)\\b(tap|click|dabao|press|karo|kar|par|pe|button)\\b", " ")
+                            .replaceAll("\\s+", " ").trim();
+                    actName = "open_app_and_do";
+                    actArgs = args("app", appPart, "step", "tap", "value", q);
+                }
+            }
+        }
+        // In-app direct search (works inside whichever app is currently open)
+        if (actName == null && (lower.matches("^(?:search|dhundo)\\s+.+$")
+                || lower.matches("^(?:is\\s+app\\s+mein|yahan)\\s+.+\\s+(?:search|dhundo).*$"))) {
+            String q = text.replaceAll("(?i)\\b(is|app|mein|me|yahan|search|dhundo|karo|kar)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            if (!q.isEmpty() && !lower.contains("google") && !lower.contains("youtube")) {
+                actName = "search_in_app";
+                actArgs = args("query", q);
+            }
+        }
         // WhatsApp message prefill: "whatsapp par hello likho" / "whatsapp message ..."
         Matcher waMsg = Pattern.compile("whatsapp\\s*(?:par|pe|mein|message|msg)?\\s*(?:bhejo|likho|send|say)?\\s*[:\\-]?\\s*(.+)", Pattern.CASE_INSENSITIVE).matcher(text);
-        if (lower.contains("whatsapp") && !lower.matches("^(?:open\\s+)?whatsapp(?:\\s+kholo|\\s+khol|\\s+open)?$") && waMsg.find()) {
+        if (actName == null && lower.contains("whatsapp") && !lower.matches("^(?:open\\s+)?whatsapp(?:\\s+kholo|\\s+khol|\\s+open)?$") && waMsg.find()) {
             String msg = waMsg.group(1).replaceAll("(?i)\\b(kholo|khol|open|karo|bhejo|send|likho|msg|message|par|pe)\\b", " ").replaceAll("\\s+", " ").trim();
             if (msg.length() >= 2) {
                 actName = "open_whatsapp";
                 actArgs = args("text", msg);
             }
+        }
+        else if (actName != null) {
+            // Already matched by multi-step / in-app search above
         }
         // Maps search / directions
         else if (lower.matches(".*\\b(maps|map|direction|rasta|route|location)\\b.*")) {

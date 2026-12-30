@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
-            "torch", "open_app", "youtube_play", "volume_change", "volume_mute", "system_stats",
+            "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "volume_change", "volume_mute", "system_stats",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
             "maps_search", "share_text", "find_contact", "clipboard_get",
             "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
@@ -481,8 +481,54 @@ public final class PhoneActions {
                     JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
                     if (svc == null) return result(false, "Accessibility OFF hai — enable 'J.A.R.V.I.S. Control' first.", null, false, "");
                     String txt = a.optString("text", "");
-                    boolean ok = svc.typeIntoFocused(txt);
+                    boolean submit = a.optBoolean("submit", false);
+                    boolean ok = svc.typeIntoFocused(txt, submit);
                     return result(ok, ok ? "Type kar diya: " + txt : "Koi text box focused nahi mila.", null, false, "");
+                }
+
+                case "search_in_app": {
+                    JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                    if (svc == null) return result(false, "Accessibility OFF hai — Settings mein 'J.A.R.V.I.S. Control' enable karo.", null, false, "");
+                    String q = a.optString("query", "").trim();
+                    if (q.isEmpty()) return result(false, "Kya search karna hai?", null, false, "");
+                    boolean ok = svc.searchInCurrentApp(q);
+                    return result(ok, ok ? "App mein '" + q + "' search kar diya!" : "Search box nahi mila is screen par.", null, false, "");
+                }
+
+                case "open_app_and_do": {
+                    String appName = a.optString("app", "").trim();
+                    String step = a.optString("step", "search").trim().toLowerCase();
+                    String value = a.optString("value", "").trim();
+                    Intent launch = findInstalledAppIntent(appName);
+                    if (launch == null) {
+                        return result(false, "'" + appName + "' phone mein nahi mila.", null, false, "");
+                    }
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(launch);
+                    if (JarvisAccessibilityService.getInstance() == null) {
+                        return result(true, appName + " khol diya — andar action ke liye Accessibility ON karo.", null, false, "");
+                    }
+                    new Thread(() -> {
+                        try {
+                            Thread.sleep(2100);
+                            JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                            if (svc == null) return;
+                            if ("search".equals(step)) {
+                                svc.searchInCurrentApp(value);
+                            } else if ("type".equals(step)) {
+                                svc.typeIntoFocused(value, false);
+                            } else if ("tap".equals(step)) {
+                                svc.clickByText(value);
+                            } else if ("scroll".equals(step)) {
+                                svc.scrollScreen(!"up".equalsIgnoreCase(value));
+                            } else if ("play".equals(step)) {
+                                svc.searchInCurrentApp(value);
+                                Thread.sleep(2200);
+                                svc.clickFirstYouTubeVideo();
+                            }
+                        } catch (InterruptedException ignored) {}
+                    }).start();
+                    return result(true, appName + " khol kar '" + (value.isEmpty() ? step : value) + "' kar diya!", null, false, "");
                 }
 
                 case "list_apps": {

@@ -101,6 +101,20 @@ public final class GeminiClient {
 
     public static JSONObject ask(String userText, Persona persona, String memorySummary, String screenContext,
                                  JSONArray recentTurns, String apiKey, String model) {
+        JSONObject first = askInternal(userText, persona, memorySummary, screenContext, recentTurns, apiKey, model, true);
+        if (first.optBoolean("ok", false)) return first;
+        String err = first.optString("error", "");
+        // Some newer/preview Gemini models reject responseMimeType=application/json -> retry plain cleanly!
+        if (err.startsWith("http_400") || err.contains("response_mime_type") || err.contains("JSON")) {
+            JSONObject retry = askInternal(userText, persona, memorySummary, screenContext, recentTurns, apiKey, model, false);
+            if (retry.optBoolean("ok", false)) return retry;
+            return retry;
+        }
+        return first;
+    }
+
+    private static JSONObject askInternal(String userText, Persona persona, String memorySummary, String screenContext,
+                                          JSONArray recentTurns, String apiKey, String model, boolean useJsonMime) {
         JSONObject fail = new JSONObject();
         try {
             if (apiKey == null || apiKey.trim().isEmpty()) {
@@ -119,14 +133,16 @@ public final class GeminiClient {
             contents.put(new JSONObject().put("role", "user")
                     .put("parts", new JSONArray().put(new JSONObject().put("text", userText))));
 
+            JSONObject genCfg = new JSONObject()
+                    .put("temperature", 0.75)
+                    .put("maxOutputTokens", 700);
+            if (useJsonMime) genCfg.put("responseMimeType", "application/json");
+
             JSONObject payload = new JSONObject()
                     .put("system_instruction", new JSONObject().put("parts",
                             new JSONArray().put(new JSONObject().put("text", persona.buildSystemPrompt(memorySummary, screenContext)))))
                     .put("contents", contents)
-                    .put("generationConfig", new JSONObject()
-                            .put("temperature", 0.75)
-                            .put("maxOutputTokens", 700)
-                            .put("responseMimeType", "application/json"));
+                    .put("generationConfig", genCfg);
 
             String mName = (model == null || model.trim().isEmpty()) ? Config.DEFAULT_GEMINI_MODEL : model.trim();
             URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + mName + ":generateContent");

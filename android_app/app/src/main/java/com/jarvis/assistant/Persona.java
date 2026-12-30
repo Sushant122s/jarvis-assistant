@@ -126,7 +126,7 @@ public final class Persona {
                 + "Keep task confirmations crisp (1 line); for chat/advice give genuinely helpful human replies.\n"
                 + "MEMORY:\n" + (memorySummary == null || memorySummary.isEmpty() ? "None yet." : memorySummary) + "\n"
                 + screenBlock
-                + "ALLOWED ACTIONS: torch, open_app, youtube_play, volume_change, volume_mute, system_stats, set_alarm, set_timer, "
+                + "ALLOWED ACTIONS: torch, open_app, open_app_and_do, search_in_app, youtube_play, volume_change, volume_mute, system_stats, set_alarm, set_timer, "
                 + "dial_number, make_call, open_sms, open_whatsapp, maps_search, share_text, find_contact, clipboard_get, "
                 + "read_notifications, read_screen, nav_global, tap_text, scroll_screen, type_text, take_screenshot, list_apps, "
                 + "calendar_add, calendar_list, read_sms, search_files, scan_qr, translate, crypto_price, "

@@ -155,4 +155,21 @@ public class IntentRouterTest {
         assertFalse(stop.localReply.toLowerCase().contains("ma'am"));
         assertFalse(stop.localReply.toLowerCase().contains("sir"));
     }
+
+    @Test
+    public void v21MultiStepInAppActions() {
+        IntentRouter.Route ig = IntentRouter.route("instagram kholo aur virat search karo", "normal", "phone", boy);
+        assertEquals("open_app_and_do", ig.actionName);
+        assertEquals("instagram", ig.actionArgs.optString("app").toLowerCase());
+        assertEquals("search", ig.actionArgs.optString("step"));
+        assertTrue(ig.actionArgs.optString("value").toLowerCase().contains("virat"));
+
+        IntentRouter.Route scr = IntentRouter.route("amazon kholo aur neeche scroll karo", "normal", "phone", boy);
+        assertEquals("open_app_and_do", scr.actionName);
+        assertEquals("scroll", scr.actionArgs.optString("step"));
+
+        IntentRouter.Route inApp = IntentRouter.route("search shoes", "normal", "phone", boy);
+        assertEquals("search_in_app", inApp.actionName);
+        assertEquals("shoes", inApp.actionArgs.optString("query").toLowerCase());
+    }
 }

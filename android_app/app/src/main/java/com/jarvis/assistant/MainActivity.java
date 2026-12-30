@@ -208,6 +208,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
 
         String apiKey = secure.getSecret(KEY_GEMINI);
         String groqKey = secure.getSecret(KEY_GROQ);
+        String aiError = "";
         if (r.needsLlm && (!apiKey.isEmpty() || !groqKey.isEmpty())) {
             JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
             String screenCtx = acc != null ? acc.readScreenStructured(1200) : "";
@@ -232,7 +233,8 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                     }
                 }
             } else {
-                lastAiStatus = llm.optString("error", "offline_rules");
+                aiError = llm.optString("error", "offline_rules");
+                lastAiStatus = aiError;
             }
         }
 
@@ -274,6 +276,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                 .put("mood", p.mood)
                 .put("persona", p.toJson())
                 .put("reply", reply)
+                .put("ai_error", aiError)
                 .put("requires_confirm", actResult != null && actResult.optBoolean("requires_confirm", false));
         if (actResult != null) {
             out.put("action_result", actResult);
@@ -385,18 +388,31 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                                 unlockedThisSession = true;
                             }
                             if (p.has("gemini_model")) cfg.setGeminiModel(p.optString("gemini_model", Config.DEFAULT_GEMINI_MODEL));
-                            if (p.has("gemini_api_key")) secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
+                            boolean keySaved = true;
+                            if (p.has("gemini_api_key")) keySaved = secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
                             if (p.has("groq_api_key")) secure.putSecret(KEY_GROQ, p.optString("groq_api_key"));
                             if (p.has("gemini_api_key") || p.has("groq_api_key") || p.has("gemini_model")) refreshAiStatus();
-                            res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
+                            if (!keySaved) {
+                                res = new JSONObject().put("__error", "Android Keystore failed to save API key. Restart app and retry.");
+                            } else {
+                                res = new JSONObject().put("ok", true).put("persona", activePersona().toJson())
+                                        .put("gemini_configured", !secure.getSecret(KEY_GEMINI).isEmpty());
+                            }
                             break;
                         case "testGemini": {
-                            String k = p.optString("api_key", "").trim();
-                            if (k.isEmpty()) k = secure.getSecret(KEY_GEMINI);
+                            String rawK = p.optString("api_key", "").trim();
+                            String k = rawK.isEmpty() ? secure.getSecret(KEY_GEMINI) : rawK;
                             String m = p.optString("model", "").trim();
                             if (m.isEmpty()) m = cfg.getGeminiModel();
                             res = GeminiClient.testConnection(k, m);
-                            lastAiStatus = res.optBoolean("ok", false) ? "gemini_connected" : res.optString("error", "offline_rules");
+                            if (res.optBoolean("ok", false)) {
+                                // Auto-persist verified key + model immediately so users don't lose it!
+                                cfg.setGeminiModel(m);
+                                if (!rawK.isEmpty()) secure.putSecret(KEY_GEMINI, rawK);
+                                lastAiStatus = "gemini_connected";
+                            } else {
+                                lastAiStatus = res.optString("error", "offline_rules");
+                            }
                             break;
                         }
                         case "addNote": memory.addNote(p.optString("text")); res = new JSONObject().put("ok", true); break;

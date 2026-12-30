@@ -167,14 +167,53 @@ public final class JarvisAccessibilityService extends AccessibilityService {
     }
 
     public boolean typeIntoFocused(String text) {
+        return typeIntoFocused(text, false);
+    }
+
+    public boolean typeIntoFocused(String text, boolean submitEnter) {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null || text == null) return false;
         AccessibilityNodeInfo target = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
         if (target == null) target = findFirstEditable(root);
         if (target == null) return false;
+        target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
         Bundle args = new Bundle();
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        return target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        boolean typed = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        if (typed && submitEnter && android.os.Build.VERSION.SDK_INT >= 30) {
+            target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+        }
+        return typed;
+    }
+
+    /** Try tapping the first matching button/label among multiple candidates. */
+    public boolean clickAnyLabel(String... candidates) {
+        for (String c : candidates) {
+            if (clickByText(c)) return true;
+        }
+        return false;
+    }
+
+    /** Multi-step in-app search: find/tap Search box, type query, press IME Enter/Search. */
+    public boolean searchInCurrentApp(String query) {
+        if (query == null || query.trim().isEmpty()) return false;
+        String q = query.trim();
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        AccessibilityNodeInfo edit = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (edit == null) edit = findFirstEditable(root);
+        if (edit == null) {
+            clickAnyLabel("search", "explore", "find", "khoj", "ask meta ai", "type a message");
+            try { Thread.sleep(700); } catch (InterruptedException ignored) {}
+        }
+        boolean typed = typeIntoFocused(q, true);
+        if (typed) {
+            try { Thread.sleep(600); } catch (InterruptedException ignored) {}
+            // Some apps ignore IME_ENTER — tap an explicit "Search" / "Go" / "Send" button if still shown
+            clickAnyLabel("search " + q.toLowerCase(), "go", "submit", "enter");
+        }
+        return typed;
     }
 
     private AccessibilityNodeInfo findFirstEditable(AccessibilityNodeInfo node) {
