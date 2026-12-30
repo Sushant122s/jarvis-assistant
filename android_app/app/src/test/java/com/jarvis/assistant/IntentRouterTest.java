@@ -81,6 +81,7 @@ public class IntentRouterTest {
         assertEquals("crypto_price", IntentRouter.route("bitcoin price", "normal", "phone", boy).actionName);
         assertEquals("translate", IntentRouter.route("translate hello to hindi", "normal", "phone", boy).actionName);
         assertEquals("clipboard_get", IntentRouter.route("clipboard", "normal", "phone", boy).actionName);
+        assertEquals("take_screenshot", IntentRouter.route("screenshot lo", "normal", "phone", boy).actionName);
     }
 
     @Test

@@ -377,6 +377,9 @@ public final class IntentRouter {
         } else if (lower.matches(".*\\b(recent apps|recents)\\b.*")) {
             actName = "nav_global";
             actArgs = args("nav", "recents");
+        } else if (lower.matches(".*\\b(screenshot|screen shot)\\b.*")) {
+            actName = "take_screenshot";
+            actArgs = args();
         } else if (lower.matches(".*\\b(clipboard|kya copy)\\b.*")) {
             actName = "clipboard_get";
             actArgs = args();

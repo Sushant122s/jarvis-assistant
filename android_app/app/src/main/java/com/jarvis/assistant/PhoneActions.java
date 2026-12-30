@@ -33,7 +33,7 @@ public final class PhoneActions {
             "torch", "open_app", "volume_change", "volume_mute", "system_stats",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
             "maps_search", "share_text", "find_contact", "clipboard_get",
-            "read_notifications", "read_screen", "nav_global", "tap_text",
+            "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
             "translate", "crypto_price", "accessibility_settings", "notif_settings",
             "add_note", "list_notes", "add_todo", "list_todos",
             "web_search", "open_url", "get_weather", "get_news", "open_settings",
@@ -430,6 +430,15 @@ public final class PhoneActions {
                     String label = a.optString("label", "").trim();
                     boolean ok = svc.clickByText(label);
                     return result(ok, ok ? "'" + label + "' tap kar diya!" : "'" + label + "' screen par nahi mila.", null, false, "");
+                }
+
+                case "take_screenshot": {
+                    JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                    if (svc == null) {
+                        return result(false, "Accessibility OFF hai — enable 'J.A.R.V.I.S. Control' first.", null, false, "");
+                    }
+                    boolean ok = svc.takeScreenshotCompat();
+                    return result(ok, ok ? "Screenshot le liya!" : "Screenshot failed.", null, false, "");
                 }
 
                 case "accessibility_settings": {

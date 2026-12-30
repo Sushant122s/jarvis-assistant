@@ -22,7 +22,7 @@ def analyze_image_local(image_path: Path) -> dict[str, Any]:
             w, h = img.size
             fmt = img.format or p.suffix.lstrip(".").upper()
             thumb = img.convert("RGB").resize((16, 16))
-            pixels = list(thumb.getdata())
+            pixels = list(thumb.get_flattened_data() if hasattr(thumb, "get_flattened_data") else thumb.getdata())
             avg_r = sum(px[0] for px in pixels) // len(pixels)
             avg_g = sum(px[1] for px in pixels) // len(pixels)
             avg_b = sum(px[2] for px in pixels) // len(pixels)

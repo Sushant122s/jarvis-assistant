@@ -32,6 +32,13 @@ public final class JarvisAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
+    public boolean takeScreenshotCompat() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            return performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
+        }
+        return false;
+    }
+
     public boolean doGlobal(int action) {
         return performGlobalAction(action);
     }

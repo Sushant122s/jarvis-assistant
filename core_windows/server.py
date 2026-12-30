@@ -349,6 +349,46 @@ class JarvisServer(ThreadingHTTPServer):
                 action_result = {"ok": True, "summary": f"Mood: {p['mood_label']}.", "data": {"mood": p["mood"]}, "requires_confirm": False, "confirm_prompt": ""}
                 if not reply:
                     reply = f"{p['mood_label']} mode active, {p['honorific']}."
+            elif aname == "convert_currency":
+                cr = research.convert_currency(float(aargs.get("amount", 1)), str(aargs.get("from", "USD")), str(aargs.get("to", "INR")))
+                msg = f"{cr['amount']} {cr['from']} = {cr['result']} {cr['to']} ({cr.get('date', '')})" if cr.get("ok") else cr.get("error", "Currency offline.")
+                action_result = {"ok": cr.get("ok", False), "summary": msg, "data": cr, "requires_confirm": False, "confirm_prompt": ""}
+                reply = router.format_task_reply(msg, aname, p["mood"], p["honorific"])
+            elif aname == "crypto_price":
+                cp = research.fetch_crypto_price(str(aargs.get("coin", "bitcoin")), str(aargs.get("vs", "inr")))
+                msg = f"{cp['coin'].upper()}: ₹{cp['price']} (24h: {cp['change_24h']}%)" if cp.get("ok") else cp.get("error", "Crypto offline.")
+                action_result = {"ok": cp.get("ok", False), "summary": msg, "data": cp, "requires_confirm": False, "confirm_prompt": ""}
+                reply = router.format_task_reply(msg, aname, p["mood"], p["honorific"])
+            elif aname == "translate_text":
+                tr = translator.translate_text(str(aargs.get("text", "")), str(aargs.get("target", "hi")))
+                msg = f"{tr['translated']}" if tr.get("ok") else tr.get("error", "Translation offline.")
+                action_result = {"ok": tr.get("ok", False), "summary": msg, "data": tr, "requires_confirm": False, "confirm_prompt": ""}
+                reply = router.format_task_reply(msg, aname, p["mood"], p["honorific"])
+            elif aname == "wiki_summary":
+                wk = research.fetch_wikipedia_summary(str(aargs.get("topic", "")))
+                msg = wk["summary"][:360] if wk.get("ok") else wk.get("error", "Wikipedia unavailable.")
+                action_result = {"ok": wk.get("ok", False), "summary": msg, "data": wk, "requires_confirm": False, "confirm_prompt": ""}
+                reply = msg
+            elif aname == "add_expense":
+                ex = self.life.add_expense(float(aargs.get("amount", 0)), str(aargs.get("category", "general")), str(aargs.get("note", "")))
+                msg = f"₹{ex['amount']} expense save ho gaya ({ex['category']})."
+                action_result = {"ok": True, "summary": msg, "data": ex, "requires_confirm": False, "confirm_prompt": ""}
+                reply = router.format_task_reply(msg, aname, p["mood"], p["honorific"])
+            elif aname == "add_diary":
+                dr = self.life.add_diary(str(aargs.get("text", "")), p["mood"])
+                msg = "Diary entry save ho gayi!"
+                action_result = {"ok": True, "summary": msg, "data": dr, "requires_confirm": False, "confirm_prompt": ""}
+                reply = router.format_task_reply(msg, aname, p["mood"], p["honorific"])
+            elif aname == "weekly_report":
+                wr = self.life.generate_weekly_report(float(self.cfg.get("monthly_budget", 0.0)))
+                msg = f"Weekly report saved: {wr['name']}"
+                action_result = {"ok": True, "summary": msg, "data": wr, "requires_confirm": False, "confirm_prompt": ""}
+                reply = router.format_task_reply(msg, aname, p["mood"], p["honorific"])
+            elif aname == "research_topic":
+                ag = agents.start_workflow("research_topic", {"topic": str(aargs.get("topic", ""))}, life=self.life, memory=self.memory, city=str(self.cfg.get("city", "Delhi")))
+                msg = f"Research agent started for '{aargs.get('topic', '')}' — 🤖 drawer mein progress dekho!"
+                action_result = {"ok": ag.get("ok", False), "summary": msg, "data": ag, "requires_confirm": False, "confirm_prompt": ""}
+                reply = msg
             else:
                 action_result = actions_win.execute_action(
                     aname,

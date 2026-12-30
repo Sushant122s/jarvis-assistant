@@ -106,6 +106,18 @@ class TestRouter(unittest.TestCase):
         self.assertIn("Ma'am", joke["local_reply"])
         self.assertNotIn("gemini", joke["local_reply"].lower())
 
+    def test_v11_voice_triggers(self):
+        cur = router.route_input("100 usd to inr", "normal", self.p_boy)
+        self.assertEqual(cur["action"]["name"], "convert_currency")
+        self.assertEqual(cur["action"]["args"]["amount"], 100.0)
+        self.assertEqual(router.route_input("bitcoin price", "normal", self.p_boy)["action"]["name"], "crypto_price")
+        self.assertEqual(router.route_input("translate hello to hindi", "normal", self.p_boy)["action"]["name"], "translate_text")
+        self.assertEqual(router.route_input("who is Nikola Tesla", "normal", self.p_boy)["action"]["name"], "wiki_summary")
+        self.assertEqual(router.route_input("spent 250 on chai", "normal", self.p_boy)["action"]["name"], "add_expense")
+        self.assertEqual(router.route_input("diary mein likho mast din tha", "normal", self.p_boy)["action"]["name"], "add_diary")
+        self.assertEqual(router.route_input("weekly report banao", "normal", self.p_boy)["action"]["name"], "weekly_report")
+        self.assertEqual(router.route_input("research quantum computing", "normal", self.p_boy)["action"]["name"], "research_topic")
+
 
 if __name__ == "__main__":
     unittest.main()

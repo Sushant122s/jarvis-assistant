@@ -139,6 +139,42 @@ def _extract_task(text: str, lower: str) -> dict[str, Any] | None:
     if re.search(r"\b(lock laptop|screen lock|lock screen|lock kar|lock pc)\b", lower):
         return {"name": "power_action", "args": {"action": "lock"}}
 
+    # Voice-triggered v1.1.0 tools: currency, crypto, translate, wiki, expense, diary, weekly report, research
+    m_cur = re.search(r"(\d+(?:\.\d+)?)\s*(usd|dollar|dollars|eur|euro|gbp|pound|inr|rupee|rupees)\s*(?:to|in|mein|kitne)?\s*(inr|rupee|rupees|usd|dollar|eur|gbp)?", lower)
+    if m_cur and ("to " in lower or "in " in lower or "kitne" in lower or "convert" in lower or "mein" in lower):
+        cur_map = {"dollar": "USD", "dollars": "USD", "usd": "USD", "euro": "EUR", "eur": "EUR", "pound": "GBP", "gbp": "GBP", "rupee": "INR", "rupees": "INR", "inr": "INR"}
+        fc = cur_map.get(m_cur.group(2), "USD")
+        tc = cur_map.get(m_cur.group(3) or ("INR" if fc != "INR" else "USD"), "INR")
+        return {"name": "convert_currency", "args": {"amount": float(m_cur.group(1)), "from": fc, "to": tc}}
+
+    if re.search(r"\b(bitcoin|btc|ethereum|eth|crypto)\b.*\b(price|rate|kitna|value)?\b", lower):
+        coin = "ethereum" if ("ethereum" in lower or re.search(r"\beth\b", lower)) else "bitcoin"
+        return {"name": "crypto_price", "args": {"coin": coin, "vs": "inr"}}
+
+    m_tr = re.match(r"^translate\s+(.+?)\s+(?:to|in|mein)\s+(hindi|english|spanish|french|german|japanese|arabic|bengali|tamil|telugu|marathi)$", text.strip(), re.I)
+    if m_tr:
+        return {"name": "translate_text", "args": {"text": m_tr.group(1).strip(), "target": m_tr.group(2).strip().lower()}}
+
+    m_wiki = re.match(r"^(?:who is|what is|wiki|wikipedia)\s+(.+)$", text.strip(), re.I)
+    if m_wiki and len(m_wiki.group(1).strip()) >= 2:
+        return {"name": "wiki_summary", "args": {"topic": m_wiki.group(1).strip(" ?.!")}}
+
+    m_exp = re.search(r"\b(?:spent|kharch(?:\s+kiye)?)\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*(?:on|par|for|pe)?\s*(.*)$", text.strip(), re.I)
+    if m_exp:
+        note = (m_exp.group(2) or "general").strip(" .!")
+        return {"name": "add_expense", "args": {"amount": float(m_exp.group(1)), "category": note.split()[0].lower() if note else "general", "note": note}}
+
+    m_diary = re.search(r"(?:diary\s*(?:mein|me)?\s*(?:likho|likh|add|save)?\s*[:\-]?\s*)(.+)", text, re.I)
+    if "diary" in lower and m_diary and len(m_diary.group(1).strip()) >= 2:
+        return {"name": "add_diary", "args": {"text": m_diary.group(1).strip()}}
+
+    if re.search(r"\b(weekly report|productivity report)\b", lower):
+        return {"name": "weekly_report", "args": {}}
+
+    m_res = re.match(r"^(?:research|report on)\s+(.+)$", text.strip(), re.I)
+    if m_res and len(m_res.group(1).strip()) >= 2:
+        return {"name": "research_topic", "args": {"topic": m_res.group(1).strip(" ?.!")}}
+
     # Screenshot
     if re.search(r"\b(screenshot|screen shot|capture screen)\b", lower):
         return {"name": "screenshot", "args": {}}

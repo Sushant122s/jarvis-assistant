@@ -45,6 +45,14 @@ ALLOWED_ACTIONS: set[str] = {
     "switch_persona",
     "set_mood",
     "memory_wipe",
+    "convert_currency",
+    "crypto_price",
+    "translate_text",
+    "wiki_summary",
+    "add_expense",
+    "add_diary",
+    "weekly_report",
+    "research_topic",
 }
 
 CONFIRM_REQUIRED_POWER_ACTIONS: set[str] = {"sleep", "restart", "shutdown"}
