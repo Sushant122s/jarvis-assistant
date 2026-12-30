@@ -106,7 +106,16 @@
   - `dist/release/latest.json` (`LATEST_JSON_BOM=False`) & `dist/release/SHA256SUMS.txt`.
 - **Skipped remote tag/release upload intentionally until `origin/master` is pushed** so GitHub does not create another tag pointing to `99ac8f5` (`v0.4.0`).
 
-## 10. Known Issues & Next Recommended Step
-- **`REL-001` (Owner Action):** Run `git push origin master` from an interactive terminal to sync `origin/master` (currently `99ac8f5`), trigger GitHub Actions CI, and then publish `dist\release\*` as `v2.5.0`.
-- **Physical Device QA:** Connect Vivo V2321 via USB and run `adb install -r dist\android\Jarvis-Android-v2.5.0.apk` to test the 5-tab HUD, clarifications, brightness, duplicate contacts, and Spotify/email/Telegram/Gallery/Instagram intents live.
+## 10. Phase F — Memory Search, Manual Fact Add & Token Rotation UI (Completed)
+- **`shared_hud/js/bridge.js`:** Added `addFact(key, value)` (Windows `POST /api/memory/fact` + Android `addFact`) and `rotateDevice(id)` (Windows `POST /api/devices/rotate`).
+- **`android_app/.../MainActivity.java`:** Added `case "addFact":` calling `memory.addFact(key, value)`.
+- **`shared_hud/index.html` & `shared_hud/js/app.js`:**
+  - Added live `#memorySearchInput` filtering Notes, To-Dos, and Saved Facts in real time inside **Tasks & Memory**.
+  - Added `#factKeyInput` / `#factValInput` / `#addFactBtn` so users can save custom personal facts manually on both Windows and Android.
+  - Upgraded Windows paired devices list (`#devicesList`) to show token expiry date (`exp YYYY-MM-DD` / `legacy`) and a real **`Rotate`** button wired to `bridge.rotateDevice(d.id)` (never logs raw tokens).
+- **Verified Counts:** `HUD_STATIC_CHECK=OK` (`202` IDs, `183` refs, `0` missing), Python `86/86 OK` (`12.017s`), Android JUnit `43/43` (`0` failures/errors/skipped), Lint `errors=0 warnings=40`.
+
+## 11. Known Issues & Next Recommended Step
+- **`REL-001` (Owner Action):** Run `git push origin master` from an interactive terminal to sync `origin/master` (still at `99ac8f5`), trigger GitHub Actions CI, and publish `dist\release\*` as `v2.5.0` (or rebuild `v2.6.0` after device QA).
+- **Physical Device QA:** Connect Vivo V2321 via USB and install `dist\android\Jarvis-Android-v2.5.0.apk` to test live.
 - **Remaining Security Upgrades:** Self-signed TLS cert pinning on home LAN HTTP pairing (`SEC-002`) and pinning a release ECDSA public key once an offline signing keypair is generated (`SEC-003`).

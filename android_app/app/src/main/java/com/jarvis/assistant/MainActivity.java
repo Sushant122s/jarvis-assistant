@@ -447,6 +447,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                         case "addTodo": memory.addTodo(p.optString("text")); res = new JSONObject().put("ok", true); break;
                         case "toggleTodo": memory.toggleTodo(p.optInt("id")); res = new JSONObject().put("ok", true); break;
                         case "delTodo": memory.deleteTodo(p.optInt("id")); res = new JSONObject().put("ok", true); break;
+                        case "addFact": memory.addFact(p.optString("key"), p.optString("value")); res = new JSONObject().put("ok", true); break;
                         case "delFact": memory.deleteFact(p.optInt("id")); res = new JSONObject().put("ok", true); break;
                         case "exportMemory": res = new JSONObject().put("ok", true).put("backup", memory.exportAll()); break;
                         case "wipeMemory":

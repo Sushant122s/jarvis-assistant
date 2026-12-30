@@ -87,12 +87,15 @@
       isAndroid ? nativeCall("toggleTodo", { id }) : req("POST", "/api/memory/todo/toggle", { id }),
     delTodo: (id) =>
       isAndroid ? nativeCall("delTodo", { id }) : req("DELETE", `/api/memory/todo/${id}`),
+    addFact: (key, value) =>
+      isAndroid ? nativeCall("addFact", { key, value }) : req("POST", "/api/memory/fact", { key, value }),
     delFact: (id) =>
       isAndroid ? nativeCall("delFact", { id }) : req("DELETE", `/api/memory/fact/${id}`),
     exportMemory: () =>
       isAndroid ? nativeCall("exportMemory") : req("POST", "/api/memory/export", {}),
     wipeMemory: (confirmed) =>
       isAndroid ? nativeCall("wipeMemory", { confirmed }) : req("POST", "/api/memory/wipe", { confirmed }),
+    rotateDevice: (id) => (isAndroid ? Promise.resolve({ ok: false }) : req("POST", "/api/devices/rotate", { device_id: id })),
     revokeDevice: (id) => (isAndroid ? Promise.resolve({ ok: true }) : req("DELETE", `/api/devices/${id}`)),
     checkOta: () => (isAndroid ? nativeCall("checkOta") : req("GET", "/api/ota/check")),
     applyOta: (url, sha256) =>

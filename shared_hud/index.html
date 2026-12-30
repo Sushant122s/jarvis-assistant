@@ -188,6 +188,10 @@
         </div>
         <div class="scroll-view">
           <div class="panel-card">
+            <input id="memorySearchInput" class="hud-input" type="search" placeholder="Search notes, to-dos &amp; saved facts..." />
+          </div>
+
+          <div class="panel-card">
             <h4>To-Do List</h4>
             <div class="inline-form">
               <input id="todoInput" class="hud-input" type="text" placeholder="New task..." />
@@ -208,6 +212,11 @@
           <div class="panel-card">
             <h4>Learned Style &amp; Saved Facts</h4>
             <div id="styleTags" class="tag-list"></div>
+            <div class="inline-form">
+              <input id="factKeyInput" class="hud-input" type="text" placeholder="Key (e.g. fav_song)" style="max-width:130px;" />
+              <input id="factValInput" class="hud-input" type="text" placeholder="Value..." />
+              <button id="addFactBtn" class="chip-btn" type="button">Save</button>
+            </div>
             <ul id="factsList" class="item-list"></ul>
             <div class="row-btns">
               <button id="btnExportMem" class="chip-btn" type="button">Export JSON</button>

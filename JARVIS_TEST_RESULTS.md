@@ -95,6 +95,16 @@
 
 ---
 
+## 2h. Phase F Fresh Verification Results (Memory Search, Fact Add & Token Rotation UI)
+
+| Check | Status | Output |
+| --- | --- | --- |
+| Static HUD integrity check | `VERIFIED` | `HUD_STATIC_CHECK=OK` (`HTML_IDS: 202`, `APP_REFS: 183`, `MISSING_IDS: []`, `app.js`/`bridge.js` balanced) |
+| `python -m unittest discover -s tests -q` | `VERIFIED` | `Ran 86 tests in 12.017s — OK` (`PY_EXIT=0`) |
+| `gradle :app:syncSharedHud :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` | `VERIFIED` | `BUILD SUCCESSFUL in 1m 55s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=43 failures=0 errors=0 skipped=0`, `LINT: errors=0 warnings=40` |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |

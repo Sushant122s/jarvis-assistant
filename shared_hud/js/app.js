@@ -272,6 +272,7 @@
   }
 
   function renderMemory(st) {
+    const query = ($("memorySearchInput")?.value || "").trim().toLowerCase();
     const tags = $("styleTags");
     tags.innerHTML = "";
     const toks = st.style?.top_tokens || [];
@@ -288,60 +289,66 @@
 
     const notesUl = $("notesList");
     notesUl.innerHTML = "";
-    (st.notes || []).forEach((n) => {
-      const li = document.createElement("li");
-      const sp = document.createElement("span");
-      sp.textContent = n.text;
-      const btn = document.createElement("button");
-      btn.className = "mini-btn";
-      btn.textContent = "✕";
-      btn.onclick = async () => {
-        await bridge.delNote(n.id);
-        refreshState();
-      };
-      li.append(sp, btn);
-      notesUl.appendChild(li);
-    });
+    (st.notes || [])
+      .filter((n) => !query || String(n.text || "").toLowerCase().includes(query))
+      .forEach((n) => {
+        const li = document.createElement("li");
+        const sp = document.createElement("span");
+        sp.textContent = n.text;
+        const btn = document.createElement("button");
+        btn.className = "mini-btn";
+        btn.textContent = "✕";
+        btn.onclick = async () => {
+          await bridge.delNote(n.id);
+          refreshState();
+        };
+        li.append(sp, btn);
+        notesUl.appendChild(li);
+      });
 
     const todosUl = $("todosList");
     todosUl.innerHTML = "";
-    (st.todos || []).forEach((t) => {
-      const li = document.createElement("li");
-      if (t.done) li.classList.add("done");
-      const sp = document.createElement("span");
-      sp.textContent = `${t.done ? "☑" : "☐"} ${t.text}`;
-      sp.style.cursor = "pointer";
-      sp.onclick = async () => {
-        await bridge.toggleTodo(t.id);
-        refreshState();
-      };
-      const btn = document.createElement("button");
-      btn.className = "mini-btn";
-      btn.textContent = "✕";
-      btn.onclick = async () => {
-        await bridge.delTodo(t.id);
-        refreshState();
-      };
-      li.append(sp, btn);
-      todosUl.appendChild(li);
-    });
+    (st.todos || [])
+      .filter((t) => !query || String(t.text || "").toLowerCase().includes(query))
+      .forEach((t) => {
+        const li = document.createElement("li");
+        if (t.done) li.classList.add("done");
+        const sp = document.createElement("span");
+        sp.textContent = `${t.done ? "☑" : "☐"} ${t.text}`;
+        sp.style.cursor = "pointer";
+        sp.onclick = async () => {
+          await bridge.toggleTodo(t.id);
+          refreshState();
+        };
+        const btn = document.createElement("button");
+        btn.className = "mini-btn";
+        btn.textContent = "✕";
+        btn.onclick = async () => {
+          await bridge.delTodo(t.id);
+          refreshState();
+        };
+        li.append(sp, btn);
+        todosUl.appendChild(li);
+      });
 
     const factsUl = $("factsList");
     factsUl.innerHTML = "";
-    (st.facts || []).forEach((f) => {
-      const li = document.createElement("li");
-      const sp = document.createElement("span");
-      sp.textContent = `${f.key}: ${f.value}`;
-      const btn = document.createElement("button");
-      btn.className = "mini-btn";
-      btn.textContent = "✕";
-      btn.onclick = async () => {
-        await bridge.delFact(f.id);
-        refreshState();
-      };
-      li.append(sp, btn);
-      factsUl.appendChild(li);
-    });
+    (st.facts || [])
+      .filter((f) => !query || `${f.key} ${f.value}`.toLowerCase().includes(query))
+      .forEach((f) => {
+        const li = document.createElement("li");
+        const sp = document.createElement("span");
+        sp.textContent = `${f.key}: ${f.value}`;
+        const btn = document.createElement("button");
+        btn.className = "mini-btn";
+        btn.textContent = "✕";
+        btn.onclick = async () => {
+          await bridge.delFact(f.id);
+          refreshState();
+        };
+        li.append(sp, btn);
+        factsUl.appendChild(li);
+      });
   }
 
   function renderSettings(st) {
@@ -448,7 +455,28 @@
     (st.devices || []).forEach((d) => {
       const li = document.createElement("li");
       const sp = document.createElement("span");
-      sp.textContent = `📱 ${d.name}`;
+      const expTxt = d.expires_at
+        ? ` · exp ${new Date(Number(d.expires_at) * 1000).toISOString().slice(0, 10)}`
+        : " · legacy";
+      sp.textContent = `📱 ${d.name}${expTxt}`;
+      const actions = document.createElement("div");
+      actions.className = "inline-form";
+      const rotBtn = document.createElement("button");
+      rotBtn.className = "mini-btn";
+      rotBtn.textContent = "Rotate";
+      rotBtn.onclick = async () => {
+        try {
+          const r = await bridge.rotateDevice(d.id);
+          if (r.ok) {
+            toast(`Token rotated for ${d.name} — re-pair phone if needed.`);
+            refreshState();
+          } else {
+            toast(r.error || "Rotate failed", true);
+          }
+        } catch (err) {
+          toast(err.message, true);
+        }
+      };
       const btn = document.createElement("button");
       btn.className = "mini-btn";
       btn.textContent = "Revoke";
@@ -457,7 +485,8 @@
         toast("Device unlinked");
         refreshState();
       };
-      li.append(sp, btn);
+      actions.append(rotBtn, btn);
+      li.append(sp, actions);
       devUl.appendChild(li);
     });
 
@@ -1214,7 +1243,21 @@
       speakText(greet, false);
     });
 
-    // Memory CRUD
+    // Memory CRUD & live search
+    $("memorySearchInput")?.addEventListener("input", () => {
+      if (state) renderMemory(state);
+    });
+    $("addFactBtn")?.addEventListener("click", async () => {
+      const k = $("factKeyInput").value.trim();
+      const v = $("factValInput").value.trim();
+      if (!k || !v) return;
+      await bridge.addFact(k, v);
+      $("factKeyInput").value = "";
+      $("factValInput").value = "";
+      sfx.done();
+      toast(`Saved fact: ${k}`);
+      refreshState();
+    });
     $("addNoteBtn").addEventListener("click", async () => {
       const val = $("noteInput").value.trim();
       if (!val) return;
