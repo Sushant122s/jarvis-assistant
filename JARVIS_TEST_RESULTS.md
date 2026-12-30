@@ -41,6 +41,15 @@
 
 ---
 
+## 2c. Phase D Fresh Verification Results (`PhoneActions`, `MainActivity`, `AndroidManifest.xml`)
+
+| Check | Status | Output |
+| --- | --- | --- |
+| `gradle :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` | `VERIFIED` | `BUILD SUCCESSFUL in 3m 10s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=39 failures=0 errors=0 skipped=0` (+2 new tests in `PhoneActionsTest.java`), `LINT: errors=0 warnings=39` |
+| Python unit suite | `NOT RUN` (unchanged) | Last verified `85/85 OK` in Phase C (`452423f`); no Python files changed in Phase D. |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |

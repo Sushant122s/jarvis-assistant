@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
-            "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "volume_change", "volume_mute", "media_control", "system_stats", "device_info",
+            "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "volume_change", "volume_mute", "media_control", "set_brightness", "system_stats", "device_info",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
             "maps_search", "share_text", "find_contact", "clipboard_get",
             "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
@@ -64,6 +64,63 @@ public final class PhoneActions {
 
     public static boolean isAllowed(String name) {
         return name != null && ALLOWED_ACTIONS.contains(name);
+    }
+
+    /** Pure helper: compute clamped Android brightness [10..255] from level (%) or delta (%). */
+    public static int computeBrightnessValue(int currentRaw, Integer levelPct, Integer deltaPct) {
+        int clampedCurrent = Math.max(10, Math.min(255, currentRaw));
+        if (levelPct != null) {
+            int pct = Math.max(0, Math.min(100, levelPct));
+            return Math.max(10, Math.min(255, Math.round((pct * 255f) / 100f)));
+        }
+        int d = deltaPct == null ? 0 : deltaPct;
+        int next = clampedCurrent + Math.round((d * 255f) / 100f);
+        return Math.max(10, Math.min(255, next));
+    }
+
+    /** Pure helper: format duplicate contact matches clearly for disambiguation. */
+    public static String formatContactChoices(String query, java.util.List<String> labels) {
+        if (labels == null || labels.isEmpty()) {
+            return "'" + query + "' contact nahi mila.";
+        }
+        if (labels.size() == 1) {
+            return labels.get(0);
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("'").append(query).append("' naam ke ").append(labels.size()).append(" contacts mile — kaunsa? ");
+        for (int i = 0; i < labels.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(i + 1).append(". ").append(labels.get(i));
+        }
+        return sb.toString();
+    }
+
+    private java.util.List<String[]> queryContactsByName(String q) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        if (q == null || q.trim().isEmpty()) return out;
+        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return out;
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        try (android.database.Cursor c = ctx.getContentResolver().query(
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{
+                        android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                },
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+                new String[]{"%" + q.trim() + "%"},
+                null)) {
+            while (c != null && c.moveToNext() && out.size() < 5) {
+                String dn = c.getString(0);
+                String num = c.getString(1);
+                String cleanNum = num == null ? "" : num.replaceAll("[^0-9+]", "");
+                if (!cleanNum.isEmpty() && seen.add(cleanNum)) {
+                    out.add(new String[]{dn == null ? q : dn, num});
+                }
+            }
+        }
+        return out;
     }
 
     private JSONObject result(boolean ok, String summary, JSONObject data, boolean reqConfirm, String prompt) {
@@ -148,6 +205,25 @@ public final class PhoneActions {
                         }
                     }
                     return result(true, delta >= 0 ? "Volume badha diya." : "Volume kam kar diya.", null, false, "");
+                }
+
+                case "set_brightness": {
+                    if (!Settings.System.canWrite(ctx)) {
+                        Intent perm = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                Uri.parse("package:" + ctx.getPackageName()))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(perm);
+                        return result(false, "Brightness control ke liye 'Modify system settings' allow karo — settings khol di.", null, false, "");
+                    }
+                    int cur = Settings.System.getInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
+                    Integer lvl = a.has("level") ? a.optInt("level") : null;
+                    Integer dlt = a.has("delta") ? a.optInt("delta") : null;
+                    int next = computeBrightnessValue(cur, lvl, dlt);
+                    Settings.System.putInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                    Settings.System.putInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, next);
+                    int pct = Math.round((next * 100f) / 255f);
+                    return result(true, "Brightness " + pct + "% set kar di.", new JSONObject().put("brightness_percent", pct), false, "");
                 }
 
                 case "system_stats": {
@@ -235,9 +311,34 @@ public final class PhoneActions {
                 }
 
                 case "open_whatsapp": {
-                    String txt = a.optString("text", "").trim();
+                    String txt = a.optString("text", a.optString("message", "")).trim();
                     String num = a.optString("number", "").replaceAll("[^0-9]", "");
+                    String contact = a.optString("contact", "").trim();
+                    if (num.isEmpty() && !contact.isEmpty()) {
+                        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                            return result(false, "Contacts permission allow karo taaki '" + contact + "' ka number mil sake.", null, false, "");
+                        }
+                        java.util.List<String[]> hits = queryContactsByName(contact);
+                        if (hits.isEmpty()) {
+                            return result(false, "'" + contact + "' contact nahi mila.", null, false, "");
+                        }
+                        if (hits.size() > 1) {
+                            java.util.List<String> labels = new java.util.ArrayList<>();
+                            for (String[] h : hits) labels.add(h[0] + " (" + h[1] + ")");
+                            return result(false, formatContactChoices(contact, labels), null, false, "");
+                        }
+                        num = hits.get(0)[1].replaceAll("[^0-9]", "");
+                        contact = hits.get(0)[0];
+                    }
                     if (!num.isEmpty()) {
+                        if (!confirmed && !txt.isEmpty()) {
+                            JSONObject pending = new JSONObject()
+                                    .put("name", "open_whatsapp")
+                                    .put("args", new JSONObject().put("number", num).put("text", txt).put("contact", contact));
+                            String who = contact.isEmpty() ? num : contact;
+                            return result(false, "Confirm required.", new JSONObject().put("pending_action", pending),
+                                    true, who + " ko WhatsApp par '" + txt + "' likh kar kholoon?");
+                        }
                         String url = "https://api.whatsapp.com/send?phone=" + num
                                 + (txt.isEmpty() ? "" : "&text=" + URLEncoder.encode(txt, "UTF-8"));
                         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
@@ -318,13 +419,31 @@ public final class PhoneActions {
 
                 case "make_call": {
                     String num = a.optString("number", "").replaceAll("[^0-9+]", "");
+                    String contact = a.optString("contact", "").trim();
+                    if (num.isEmpty() && !contact.isEmpty()) {
+                        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                            return result(false, "Contacts permission allow karo taaki '" + contact + "' ko call lag sake.", null, false, "");
+                        }
+                        java.util.List<String[]> hits = queryContactsByName(contact);
+                        if (hits.isEmpty()) {
+                            return result(false, "'" + contact + "' contact nahi mila.", null, false, "");
+                        }
+                        if (hits.size() > 1) {
+                            java.util.List<String> labels = new java.util.ArrayList<>();
+                            for (String[] h : hits) labels.add(h[0] + " (" + h[1] + ")");
+                            return result(false, formatContactChoices(contact, labels), null, false, "");
+                        }
+                        contact = hits.get(0)[0];
+                        num = hits.get(0)[1].replaceAll("[^0-9+]", "");
+                    }
                     if (num.isEmpty()) return result(false, "Number missing hai.", null, false, "");
                     if (!confirmed) {
                         JSONObject pending = new JSONObject();
                         pending.put("name", "make_call");
-                        pending.put("args", new JSONObject().put("number", num));
+                        pending.put("args", new JSONObject().put("number", num).put("contact", contact));
+                        String who = contact.isEmpty() ? num : (contact + " (" + num + ")");
                         return result(false, "Confirm required.", new JSONObject().put("pending_action", pending),
-                                true, num + " ko call lagaoon?");
+                                true, who + " ko call lagaoon?");
                     }
                     boolean hasPerm = ctx.checkSelfPermission(android.Manifest.permission.CALL_PHONE)
                             == PackageManager.PERMISSION_GRANTED;
@@ -398,22 +517,22 @@ public final class PhoneActions {
                     if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                         return result(false, "Contacts permission required — Settings mein allow karo.", null, false, "");
                     }
-                    try (android.database.Cursor c = ctx.getContentResolver().query(
-                            android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                            new String[]{
-                                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
-                            },
-                            android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
-                            new String[]{"%" + q + "%"},
-                            null)) {
-                        if (c != null && c.moveToFirst()) {
-                            String dn = c.getString(0);
-                            String num = c.getString(1);
-                            return result(true, dn + ": " + num, new JSONObject().put("name", dn).put("number", num), false, "");
-                        }
+                    java.util.List<String[]> hits = queryContactsByName(q);
+                    if (hits.isEmpty()) {
+                        return result(false, "'" + q + "' contact nahi mila.", null, false, "");
                     }
-                    return result(false, "'" + q + "' contact nahi mila.", null, false, "");
+                    if (hits.size() == 1) {
+                        String dn = hits.get(0)[0];
+                        String num = hits.get(0)[1];
+                        return result(true, dn + ": " + num, new JSONObject().put("name", dn).put("number", num), false, "");
+                    }
+                    java.util.List<String> labels = new java.util.ArrayList<>();
+                    JSONArray matches = new JSONArray();
+                    for (String[] h : hits) {
+                        labels.add(h[0] + " (" + h[1] + ")");
+                        matches.put(new JSONObject().put("name", h[0]).put("number", h[1]));
+                    }
+                    return result(true, formatContactChoices(q, labels), new JSONObject().put("matches", matches), false, "");
                 }
 
                 case "clipboard_get": {

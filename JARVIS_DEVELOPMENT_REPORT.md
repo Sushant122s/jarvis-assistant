@@ -61,7 +61,17 @@
 - **Tests Added:** `tests/test_planner_p3.py` (+7 tests) and `TaskPlannerTest.java` (+5 tests).
 - **Verified Counts:** Python `85/85 OK` (`14.962s`), Android JUnit `37/37` (`0` failures/errors/skipped), Lint `errors=0 warnings=39`.
 
-## 5. Known Issues & Next Recommended Phase
+## 5. Phase D — Android Phone-Control & Execution Engine (Completed)
+- **`android_app/.../PhoneActions.java`:**
+  - Added `set_brightness` to `ALLOWED_ACTIONS` with official `Settings.System.canWrite()` permission check (redirects to `ACTION_MANAGE_WRITE_SETTINGS` if missing — zero security bypass) and pure clamped helper `computeBrightnessValue(current, level, delta)`.
+  - Extracted `queryContactsByName()` (up to 5 deduplicated matches) and pure `formatContactChoices()` for duplicate-contact disambiguation.
+  - Upgraded `find_contact`, `make_call`, and `open_whatsapp` to resolve contact names cleanly: 0 matches → honest error, >1 matches → asks user to disambiguate instead of calling/messaging the wrong person, 1 match → routes through explicit confirmation gate.
+- **`android_app/app/src/main/AndroidManifest.xml`:** Declared `<uses-permission android:name="android.permission.WRITE_SETTINGS" />`.
+- **`android_app/.../MainActivity.java`:** Wired `TaskPlanner.detectClarification()`, `extractWhatsAppMessage()`, `extractCallTarget()`, and `extractBrightnessCmd()` into phone `handleChat()`, clearing stale chat fallback reply when an action is matched and skipping redundant LLM calls when an action is already resolved.
+- **Tests Added:** `PhoneActionsTest.java` (+2 tests: `computeBrightnessValueClampsLevelAndDelta`, `formatContactChoicesHandlesZeroOneAndMultiple`, plus `set_brightness` allowlist check).
+- **Verified Counts:** Android JUnit `39/39` (`0` failures/errors/skipped), Lint `errors=0 warnings=39` (`abortOnError = true`).
+
+## 6. Known Issues & Next Recommended Phase
 - **`REL-001` (Owner Action):** `origin/master` is still at `99ac8f5` (`v0.4.0`). Push from an interactive terminal with Git Credential Manager (`git push origin master`) and retry publishing the Draft `v2.3.0` (or next `v2.4.0`) release once GitHub responds cleanly.
 - **`SEC-002` / `SEC-003`:** LAN TLS pinning and detached Ed25519 OTA manifest signatures remain planned security upgrades.
-- **Next Phase (Phase D):** Wire `TaskPlanner` into interactive confirmation & step-by-step execution on Android (`MainActivity` + `PhoneActions` brightness/contact disambiguation) and add `IntentRouter` unit tests for brightness/multi-step flows.
+- **Next Phase (Phase E / Release Prep):** Physical Vivo V2321 verification of Phase B 5-tab HUD + Phase D brightness & contact disambiguation, OR build `v2.4.0` (shipping Phase B + C + D).

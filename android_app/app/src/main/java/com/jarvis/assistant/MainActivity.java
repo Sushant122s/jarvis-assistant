@@ -206,10 +206,37 @@ public final class MainActivity extends Activity implements SpeechController.Lis
         JSONObject actArgs = r.actionArgs;
         JSONObject actResult = null;
 
+        // Phase D: TaskPlanner slot extraction & clarifications for natural Hinglish phone commands
+        if (!"laptop".equals(defaultTarget)) {
+            String clar = TaskPlanner.detectClarification(text);
+            if (clar != null) {
+                return new JSONObject().put("ok", true).put("intent", "clarify").put("mood", p.mood)
+                        .put("persona", p.toJson()).put("reply", clar).put("requires_confirm", false);
+            }
+            if (actName == null) {
+                JSONObject wa = TaskPlanner.extractWhatsAppMessage(text);
+                JSONObject ct = TaskPlanner.extractCallTarget(text);
+                JSONObject br = TaskPlanner.extractBrightnessCmd(text);
+                if (wa != null) {
+                    actName = "open_whatsapp";
+                    actArgs = wa;
+                    reply = "";
+                } else if (ct != null) {
+                    actName = "make_call";
+                    actArgs = ct;
+                    reply = "";
+                } else if (br != null) {
+                    actName = "set_brightness";
+                    actArgs = br;
+                    reply = "";
+                }
+            }
+        }
+
         String apiKey = secure.getSecret(KEY_GEMINI);
         String groqKey = secure.getSecret(KEY_GROQ);
         String aiError = "";
-        if (r.needsLlm && (!apiKey.isEmpty() || !groqKey.isEmpty())) {
+        if (r.needsLlm && actName == null && (!apiKey.isEmpty() || !groqKey.isEmpty())) {
             JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
             String screenCtx = acc != null ? acc.readScreenStructured(1200) : "";
             JSONObject llm = GeminiClient.askBest(text, p, memory.buildCompactSummary(cfg.getUserName()), screenCtx,

@@ -8,12 +8,32 @@ public class PhoneActionsTest {
     public void allowlistIncludesPhase5ActionsAndBlocksShell() {
         assertTrue(PhoneActions.isAllowed("device_info"));
         assertTrue(PhoneActions.isAllowed("media_control"));
+        assertTrue(PhoneActions.isAllowed("set_brightness"));
         assertTrue(PhoneActions.isAllowed("share_text"));
         assertTrue(PhoneActions.isAllowed("open_app_and_do"));
         assertTrue(PhoneActions.isAllowed("search_in_app"));
         assertFalse(PhoneActions.isAllowed("shell_exec"));
         assertFalse(PhoneActions.isAllowed("rm_rf"));
         assertFalse(PhoneActions.isAllowed(null));
+    }
+
+    @Test
+    public void computeBrightnessValueClampsLevelAndDelta() {
+        assertEquals(102, PhoneActions.computeBrightnessValue(128, 40, null));
+        assertEquals(10, PhoneActions.computeBrightnessValue(128, 0, null));
+        assertEquals(255, PhoneActions.computeBrightnessValue(128, 150, null));
+        assertEquals(179, PhoneActions.computeBrightnessValue(128, null, 20));
+        assertEquals(10, PhoneActions.computeBrightnessValue(20, null, -50));
+    }
+
+    @Test
+    public void formatContactChoicesHandlesZeroOneAndMultiple() {
+        assertTrue(PhoneActions.formatContactChoices("Rahul", java.util.Collections.emptyList()).contains("nahi mila"));
+        assertEquals("Rahul (999)", PhoneActions.formatContactChoices("Rahul", java.util.Collections.singletonList("Rahul (999)")));
+        String multi = PhoneActions.formatContactChoices("Rahul", java.util.Arrays.asList("Rahul A (111)", "Rahul B (222)"));
+        assertTrue(multi.contains("2 contacts"));
+        assertTrue(multi.contains("1. Rahul A"));
+        assertTrue(multi.contains("2. Rahul B"));
     }
 
     @Test
