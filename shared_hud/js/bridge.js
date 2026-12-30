@@ -75,6 +75,8 @@
       isAndroid ? nativeCall("setMood", { mood }) : req("POST", "/api/mood", { mood }),
     saveSettings: (patch) =>
       isAndroid ? nativeCall("saveSettings", patch) : req("POST", "/api/settings", patch),
+    testGemini: (api_key, model) =>
+      isAndroid ? nativeCall("testGemini", { api_key, model }) : req("POST", "/api/ai/test", { api_key, model }),
     addNote: (text) =>
       isAndroid ? nativeCall("addNote", { text }) : req("POST", "/api/memory/note", { text }),
     delNote: (id) =>

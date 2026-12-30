@@ -37,18 +37,24 @@
       <h2 class="onboard-title">Choose Your Persona</h2>
       <p class="onboard-sub">Apna profile chuno — assistant ka naam, real voice, aur aura apne aap set ho jayega.</p>
 
-      <div class="gender-grid">
-        <button type="button" class="persona-choice active" data-gender="boy" id="pickBoy">
+      <div class="gender-grid" style="grid-template-columns:1fr 1fr 1fr;">
+        <button type="button" class="persona-choice" data-gender="boy" id="pickBoy">
           <span class="choice-icon">⚡</span>
-          <strong>Boy / Male User</strong>
-          <small>F.R.I.D.A.Y. (Female Voice)</small>
-          <span class="choice-tag">Calls you: Boss / Sir</span>
+          <strong>Boy / Male</strong>
+          <small>F.R.I.D.A.Y.</small>
+          <span class="choice-tag">Boss / Sir</span>
         </button>
         <button type="button" class="persona-choice" data-gender="girl" id="pickGirl">
           <span class="choice-icon">🛡️</span>
-          <strong>Girl / Female User</strong>
-          <small>J.A.R.V.I.S. (Male Voice)</small>
-          <span class="choice-tag">Calls you: Ma'am</span>
+          <strong>Girl / Female</strong>
+          <small>J.A.R.V.I.S.</small>
+          <span class="choice-tag">Ma'am</span>
+        </button>
+        <button type="button" class="persona-choice active" data-gender="unknown" id="pickNeutral">
+          <span class="choice-icon">✨</span>
+          <strong>Neutral</strong>
+          <small>J.A.R.V.I.S.</small>
+          <span class="choice-tag">No Sir/Ma'am</span>
         </button>
       </div>
 
@@ -67,8 +73,8 @@
     <header class="topbar">
       <div class="brand">
         <span class="status-dot" id="onlineDot"></span>
-        <span id="assistantName" class="brand-name">F.R.I.D.A.Y.</span>
-        <span id="moodBadge" class="mood-badge">NORMAL</span>
+        <span id="assistantName" class="brand-name">J.A.R.V.I.S.</span>
+        <button type="button" id="aiStatusPill" class="mood-badge ai-pill" title="AI Brain Status — tap to configure">LOCAL</button>
       </div>
 
       <div class="top-meta">
@@ -114,13 +120,7 @@
           <div class="reactor-state-pill" id="statePill">IDLE</div>
         </div>
         <div class="caption-box">
-          <p id="liveCaption" class="live-caption">"Boliye Boss, kya hukm hai?"</p>
-        </div>
-        <div class="mood-bar" role="group" aria-label="Mood selector">
-          <button type="button" class="mood-chip active" data-mood="normal">Normal</button>
-          <button type="button" class="mood-chip" data-mood="funny">Funny</button>
-          <button type="button" class="mood-chip" data-mood="roast">Roast</button>
-          <button type="button" class="mood-chip" data-mood="serious">Serious</button>
+          <p id="liveCaption" class="live-caption">"Ready hoon — kuch bolke try karo."</p>
         </div>
       </section>
 
@@ -139,18 +139,6 @@
 
     <!-- Live Chat Transcript Strip -->
     <section class="feed-wrap" id="chatFeed" aria-live="polite"></section>
-
-    <!-- Quick Action Chips -->
-    <div class="quick-bar" id="quickBar">
-      <button type="button" class="chip-btn" data-cmd="chrome kholo">Chrome</button>
-      <button type="button" class="chip-btn" data-cmd="volume badhao">Vol +</button>
-      <button type="button" class="chip-btn" data-cmd="volume kam karo">Vol -</button>
-      <button type="button" class="chip-btn" data-cmd="screenshot lo">Shot</button>
-      <button type="button" class="chip-btn" data-cmd="5 minute timer lagao">Timer 5m</button>
-      <button type="button" class="chip-btn" data-cmd="battery aur cpu batao">Stats</button>
-      <button type="button" class="chip-btn" data-cmd="weather batao">Weather</button>
-      <button type="button" class="chip-btn" data-cmd="lock laptop">Lock</button>
-    </div>
 
     <!-- Bottom Command Dock -->
     <footer class="dock">
@@ -418,6 +406,7 @@
       <div class="row-btns">
         <button type="button" class="chip-btn" id="setBoy">Boy → F.R.I.D.A.Y.</button>
         <button type="button" class="chip-btn" id="setGirl">Girl → J.A.R.V.I.S.</button>
+        <button type="button" class="chip-btn" id="setNeutral">Neutral</button>
       </div>
       <label class="field-label" for="setCustomName">Custom Assistant Name (optional)</label>
       <input id="setCustomName" class="hud-input" type="text" placeholder="Leave blank for auto" />
@@ -436,8 +425,20 @@
         <option value="ollama">Local Ollama (PC)</option>
         <option value="offline">Offline Hinglish Engine Only</option>
       </select>
-      <input id="setGeminiKey" class="hud-input" type="password" placeholder="Gemini API key (DPAPI encrypted locally)" />
-      <input id="setGroqKey" class="hud-input" type="password" placeholder="Groq API key (optional free)" />
+      <label class="field-label" for="setGeminiModel">Gemini Model Name</label>
+      <input id="setGeminiModel" class="hud-input" type="text" placeholder="gemini-3.5-flash-lite" value="gemini-3.5-flash-lite" />
+      <div class="row-btns" style="margin:4px 0 6px;">
+        <button type="button" class="mini-btn" data-model="gemini-3.5-flash-lite">3.5 Flash-Lite</button>
+        <button type="button" class="mini-btn" data-model="gemini-2.5-flash-lite">2.5 Flash-Lite</button>
+        <button type="button" class="mini-btn" data-model="gemini-2.5-flash">2.5 Flash</button>
+        <button type="button" class="mini-btn" data-model="gemini-2.0-flash">2.0 Flash</button>
+      </div>
+      <label class="field-label" for="setGeminiKey">Gemini API Key (saved permanently &amp; encrypted)</label>
+      <input id="setGeminiKey" class="hud-input" type="password" placeholder="Paste Gemini API key (optional — free tier)" />
+      <div class="row-btns" style="margin:4px 0 6px;">
+        <button id="btnTestGemini" class="chip-btn" type="button">Test Gemini Connection</button>
+      </div>
+      <input id="setGroqKey" class="hud-input" type="password" placeholder="Groq API key (optional free fallback)" />
       <input id="setOpenrouterKey" class="hud-input" type="password" placeholder="OpenRouter API key (optional free)" />
       <input id="setMonthlyBudget" class="hud-input" type="number" placeholder="Monthly Budget ₹ (0 = off)" />
       <input id="setHaUrl" class="hud-input" type="text" placeholder="Home Assistant URL (optional)" />

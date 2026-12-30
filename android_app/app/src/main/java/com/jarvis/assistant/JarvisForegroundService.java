@@ -112,7 +112,7 @@ public final class JarvisForegroundService extends Service implements SpeechCont
         FloatingOrbService.syncState(this, "thinking");
         updateNotif("Processing: " + text);
         bg.execute(() -> {
-            Persona p = Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood());
+            Persona p = Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood(), cfg.getUserName());
             IntentRouter.Route r = IntentRouter.route(text, p.mood, "phone", p);
             String reply = r.localReply == null ? "" : r.localReply;
 
@@ -133,9 +133,13 @@ public final class JarvisForegroundService extends Service implements SpeechCont
                     FloatingOrbService.syncState(this, "idle");
                     return;
                 }
-                if ("set_mood".equals(r.actionName)) {
+                if ("switch_persona".equals(r.actionName)) {
+                    cfg.setUserGender(r.actionArgs.optString("user_gender", "unknown"));
+                    p = Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood(), cfg.getUserName());
+                    reply = "Online, " + p.honorific + ". Main " + p.assistantName + " hoon — ready!";
+                } else if ("set_mood".equals(r.actionName)) {
                     cfg.setMood(r.actionArgs.optString("mood", "normal"));
-                    p = Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood());
+                    p = Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood(), cfg.getUserName());
                     if (reply.isEmpty()) reply = p.moodLabel + " mode ON, " + p.honorific + ".";
                 } else {
                     JSONObject res = actions.execute(r.actionName, r.actionArgs, false, memory, cfg.getCity());
@@ -146,8 +150,10 @@ public final class JarvisForegroundService extends Service implements SpeechCont
             } else if (r.needsLlm) {
                 String gemKey = secure.getSecret("gemini_api_key");
                 String groqKey = secure.getSecret("groq_api_key");
-                JSONObject llm = GeminiClient.askBest(text, p, memory.buildCompactSummary(cfg.getUserName()),
-                        memory.recentTurns(6), gemKey, cfg.getGeminiModel(), groqKey);
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                String screenCtx = acc != null ? acc.readScreenStructured(1200) : "";
+                JSONObject llm = GeminiClient.askBest(text, p, memory.buildCompactSummary(cfg.getUserName()), screenCtx,
+                        memory.recentTurns(8), gemKey, cfg.getGeminiModel(), groqKey);
                 if (llm.optBoolean("ok", false)) {
                     reply = llm.optString("reply", reply);
                     JSONObject act = llm.optJSONObject("action");

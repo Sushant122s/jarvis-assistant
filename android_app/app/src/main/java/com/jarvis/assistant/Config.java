@@ -6,7 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class Config {
-    public static final String APP_VERSION = "1.3.0";
+    public static final String APP_VERSION = "2.0.0";
+    public static final String DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
     public static final String OTA_REPO = "Sushant122s/jarvis-assistant";
 
     private static final String PREFS_NAME = "jarvis_prefs";
@@ -29,11 +30,14 @@ public final class Config {
     public void setOnboarded(boolean v) { prefs.edit().putBoolean("onboarded", v).apply(); }
 
     public String getUserGender() {
-        String g = prefs.getString("user_gender", "boy");
-        return "girl".equals(g) ? "girl" : "boy";
+        String g = prefs.getString("user_gender", "unknown");
+        if ("girl".equalsIgnoreCase(g)) return "girl";
+        if ("boy".equalsIgnoreCase(g)) return "boy";
+        return "unknown";
     }
     public void setUserGender(String g) {
-        prefs.edit().putString("user_gender", "girl".equalsIgnoreCase(g) ? "girl" : "boy").apply();
+        String val = "girl".equalsIgnoreCase(g) ? "girl" : ("boy".equalsIgnoreCase(g) ? "boy" : "unknown");
+        prefs.edit().putString("user_gender", val).apply();
     }
 
     public String getUserName() { return prefs.getString("user_name", ""); }
@@ -96,5 +100,12 @@ public final class Config {
     public boolean isAppLockEnabled() { return prefs.getBoolean("app_lock_enabled", false); }
     public void setAppLockEnabled(boolean v) { prefs.edit().putBoolean("app_lock_enabled", v).apply(); }
 
-    public String getGeminiModel() { return prefs.getString("gemini_model", "gemini-2.5-flash"); }
+    public String getGeminiModel() {
+        String m = prefs.getString("gemini_model", DEFAULT_GEMINI_MODEL);
+        return (m == null || m.trim().isEmpty()) ? DEFAULT_GEMINI_MODEL : m.trim();
+    }
+    public void setGeminiModel(String m) {
+        String val = (m == null || m.trim().isEmpty()) ? DEFAULT_GEMINI_MODEL : m.trim();
+        prefs.edit().putString("gemini_model", val).apply();
+    }
 }

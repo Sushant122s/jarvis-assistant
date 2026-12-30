@@ -23,4 +23,11 @@ public class GeminiClientTest {
         assertEquals("Seedha plain text reply Boss", parsed.optString("reply"));
         assertTrue(parsed.isNull("action"));
     }
+
+    @Test
+    public void extractsRealGeminiApiErrorDetails() {
+        String err = GeminiClient.extractErrorMessage("{\"error\":{\"message\":\"API key not valid\"}}", 400);
+        assertTrue(err.contains("API key not valid"));
+        assertTrue(GeminiClient.extractErrorMessage("", 404).contains("404"));
+    }
 }

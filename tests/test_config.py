@@ -9,7 +9,7 @@ from core_windows import config
 
 class TestConfig(unittest.TestCase):
     def test_constants_and_mood_colors(self):
-        self.assertEqual(config.APP_VERSION, "1.3.0")
+        self.assertEqual(config.APP_VERSION, "2.0.0")
         self.assertEqual(config.OTA_REPO, "Sushant122s/jarvis-assistant")
         self.assertEqual(config.MOODS["normal"]["color"], "#00E5FF")
         self.assertEqual(config.MOODS["funny"]["color"], "#B388FF")
@@ -22,7 +22,8 @@ class TestConfig(unittest.TestCase):
             os.environ["JARVIS_DATA_DIR"] = tmp
             try:
                 cfg = config.load_config()
-                self.assertEqual(cfg["user_gender"], "boy")
+                self.assertEqual(cfg["user_gender"], "unknown")
+                self.assertEqual(cfg["gemini_model"], "gemini-3.5-flash-lite")
                 self.assertFalse(cfg["lan_enabled"])
                 self.assertEqual(cfg["gemini_api_key"], "")
 
@@ -39,7 +40,7 @@ class TestConfig(unittest.TestCase):
                 cfg_path = Path(tmp) / "config.json"
                 cfg_path.write_text("{corrupt-json", encoding="utf-8")
                 fallback = config.load_config()
-                self.assertEqual(fallback["user_gender"], "boy")
+                self.assertEqual(fallback["user_gender"], "unknown")
                 self.assertEqual(fallback["mood"], "normal")
             finally:
                 if old is None:

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-APP_VERSION: str = "1.3.0"
+APP_VERSION: str = "2.0.0"
 OTA_REPO: str = "Sushant122s/jarvis-assistant"
 
 MOODS: dict[str, dict[str, str]] = {
@@ -61,12 +61,12 @@ def get_config_path() -> Path:
 def default_config() -> dict[str, Any]:
     return {
         "onboarded": False,
-        "user_gender": "boy",  # "boy" -> F.R.I.D.A.Y., "girl" -> J.A.R.V.I.S.
+        "user_gender": "unknown",  # "unknown" (neutral), "boy" -> F.R.I.D.A.Y., "girl" -> J.A.R.V.I.S.
         "user_name": "",
         "custom_assistant_name": "",
         "mood": "normal",
         "gemini_api_key": "",
-        "gemini_model": "gemini-2.5-flash",
+        "gemini_model": "gemini-3.5-flash-lite",
         "ai_provider": "auto",  # auto | gemini | groq | openrouter | ollama | offline
         "groq_api_key": "",
         "groq_model": "llama-3.3-70b-versatile",
@@ -117,8 +117,10 @@ def load_config() -> dict[str, Any]:
         return default_config()
     if cfg.get("mood") not in MOODS:
         cfg["mood"] = "normal"
-    if cfg.get("user_gender") not in ("boy", "girl"):
-        cfg["user_gender"] = "boy"
+    if cfg.get("user_gender") not in ("boy", "girl", "unknown"):
+        cfg["user_gender"] = "unknown"
+    if not str(cfg.get("gemini_model", "")).strip():
+        cfg["gemini_model"] = "gemini-3.5-flash-lite"
     return cfg
 
 

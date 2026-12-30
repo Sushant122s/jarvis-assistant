@@ -29,4 +29,12 @@ public class PersonaTest {
         assertEquals("Ma'am", p.honorific);
         assertEquals("normal", p.mood);
     }
+
+    @Test
+    public void unknownGenderStaysNeutralNeverSirOrMaam() {
+        Persona p = Persona.build("unknown", "", "normal", "Sushant");
+        assertEquals("neutral", p.personaGender);
+        assertEquals("Sushant", p.honorific);
+        assertTrue(p.buildSystemPrompt("").contains("NEVER say 'Sir', 'Boss', or 'Ma'am'"));
+    }
 }

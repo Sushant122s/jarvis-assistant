@@ -42,7 +42,7 @@ if (-not (Test-Path $OutApk)) { throw "APK output not found at $OutApk" }
 $RepoDist = Resolve-Path (Join-Path $AndroidRoot "..")
 $FinalDir = Join-Path $RepoDist "dist\android"
 New-Item -ItemType Directory -Force -Path $FinalDir | Out-Null
-$FinalApk = Join-Path $FinalDir "Jarvis-Android-v1.3.0.apk"
+$FinalApk = Join-Path $FinalDir "Jarvis-Android-v2.0.0.apk"
 Copy-Item -Path $OutApk -Destination $FinalApk -Force
 
 $Bytes = (Get-Item $FinalApk).Length

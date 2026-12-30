@@ -48,6 +48,13 @@ class TestPersona(unittest.TestCase):
         self.assertIn("cricket", prompt)
         self.assertIn("roast", prompt.lower())
 
+    def test_unknown_gender_never_assumes_sir_or_maam(self):
+        p = persona.build_persona("unknown", mood="normal", user_name="Sushant")
+        self.assertEqual(p["persona_gender"], "neutral")
+        self.assertEqual(p["honorific"], "Sushant")
+        prompt = persona.build_system_prompt(p, "")
+        self.assertIn("NEVER call them 'Sir', 'Boss', or 'Ma'am'", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

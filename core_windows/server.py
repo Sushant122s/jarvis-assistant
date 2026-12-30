@@ -86,7 +86,7 @@ def _sanitized_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "custom_assistant_name": cfg.get("custom_assistant_name", ""),
         "mood": cfg.get("mood", "normal"),
         "gemini_configured": bool(str(cfg.get("gemini_api_key", "")).strip()),
-        "gemini_model": cfg.get("gemini_model", "gemini-2.5-flash"),
+        "gemini_model": cfg.get("gemini_model", "gemini-3.5-flash-lite"),
         "ai_provider": cfg.get("ai_provider", "auto"),
         "groq_configured": bool(str(cfg.get("groq_api_key", "")).strip()),
         "openrouter_configured": bool(str(cfg.get("openrouter_api_key", "")).strip()),
@@ -159,10 +159,11 @@ class JarvisServer(ThreadingHTTPServer):
 
     def active_persona(self, *, rotate_honorific: bool = False) -> dict[str, Any]:
         p = persona.build_persona(
-            user_gender=self.cfg.get("user_gender", "boy"),
+            user_gender=self.cfg.get("user_gender", "unknown"),
             custom_name=self.cfg.get("custom_assistant_name", ""),
             mood=self.cfg.get("mood", "normal"),
             rotate_honorific=rotate_honorific,
+            user_name=self.cfg.get("user_name", ""),
         )
         p["voice_rate_mul"] = float(self.cfg.get("voice_rate_mul", 1.0))
         p["voice_pitch_offset"] = int(self.cfg.get("voice_pitch_offset", 0))
@@ -324,7 +325,7 @@ class JarvisServer(ThreadingHTTPServer):
                 [] if incognito else self.memory.recent_turns(8),
                 preferred=str(self.cfg.get("ai_provider", "auto")),
                 gemini_key=gem_key,
-                gemini_model=str(self.cfg.get("gemini_model", "gemini-2.5-flash")),
+                gemini_model=str(self.cfg.get("gemini_model", "gemini-3.5-flash-lite")),
                 groq_key=groq_key,
                 groq_model=str(self.cfg.get("groq_model", "llama-3.3-70b-versatile")),
                 openrouter_key=or_key,
@@ -813,7 +814,8 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/onboarding":
-            gender = "girl" if str(body.get("user_gender", "boy")).lower() == "girl" else "boy"
+            raw_g = str(body.get("user_gender", "unknown")).lower()
+            gender = persona.normalize_gender(raw_g)
             user_name = str(body.get("user_name", "")).strip()[:40]
             self.server.cfg["user_gender"] = gender
             self.server.cfg["user_name"] = user_name
@@ -825,11 +827,21 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/persona/switch":
-            gender = "girl" if str(body.get("user_gender", "")).lower() == "girl" else "boy"
+            raw_g = str(body.get("user_gender", "")).lower()
+            gender = persona.normalize_gender(raw_g)
             self.server.cfg["user_gender"] = gender
             config.save_config(self.server.cfg)
             self.server.memory.update_profile(user_gender=gender)
             self._send_json(200, {"ok": True, "persona": self.server.active_persona()})
+            return
+
+        if path == "/api/ai/test":
+            from core_windows import brain_gemini
+            raw_key = str(body.get("api_key", "")).strip() or security.unprotect_secret(str(self.server.cfg.get("gemini_api_key", "")))
+            raw_model = str(body.get("model", "")).strip() or str(self.server.cfg.get("gemini_model", "gemini-3.5-flash-lite"))
+            res = brain_gemini.test_gemini(raw_key, raw_model)
+            self.server.last_ai_status = "gemini_connected" if res.get("ok") else str(res.get("error", "error"))
+            self._send_json(200, res)
             return
 
         if path == "/api/mood":

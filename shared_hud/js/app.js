@@ -17,7 +17,7 @@
   let continuousListen = true;
   let alwaysOn = false;
   let alwaysOnRetryTimer = null;
-  let onboardGender = "boy";
+  let onboardGender = "unknown";
   let bootDone = false;
   let activeTarget = "phone"; // Android only: "phone" | "laptop"
   let pendingOta = null;
@@ -27,6 +27,7 @@
     ["🌑 Torch OFF", "torch off"],
     ["💬 WhatsApp", "whatsapp kholo"],
     ["▶ YouTube", "youtube kholo"],
+    ["🎵 Play Song", "open youtube and play kesariya"],
     ["📸 Camera", "camera kholo"],
     ["⏰ Alarm 7 AM", "alarm 7 am lagao"],
     ["🗺 Maps", "maps kholo"],
@@ -138,12 +139,8 @@
   function applyPersona(p) {
     if (!p) return;
     document.documentElement.setAttribute("data-mood", p.mood || "normal");
-    $("assistantName").textContent = p.assistant_name || "F.R.I.D.A.Y.";
-    $("bootName").textContent = p.assistant_name || "F.R.I.D.A.Y.";
-    $("moodBadge").textContent = (p.mood_label || p.mood || "NORMAL").toUpperCase();
-    document.querySelectorAll(".mood-chip").forEach((b) => {
-      b.classList.toggle("active", b.dataset.mood === p.mood);
-    });
+    $("assistantName").textContent = p.assistant_name || "J.A.R.V.I.S.";
+    $("bootName").textContent = p.assistant_name || "J.A.R.V.I.S.";
     if (reactor) reactor.setMood(p.mood || "normal");
   }
 
@@ -175,11 +172,11 @@
   function timeGreeting(p) {
     const h = new Date().getHours();
     const part = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-    const honorific = p?.honorific || "Boss";
+    const honorific = p?.honorific && p.user_gender !== "unknown" ? `, ${p.honorific}` : (p?.honorific ? `, ${p.honorific}` : "");
     const bat = state?.stats?.battery_percent;
     const ram = state?.stats?.ram_percent;
     const statPart = bat != null ? ` Battery ${bat}%, RAM ${Math.round(ram || 0)}%.` : "";
-    return `${part}, ${honorific}.${statPart} Ready jab aap ho.`;
+    return `${part}${honorific}.${statPart} Ready hoon — kuch bolke try karo.`;
   }
 
   // --- Drawers & Modals ---
@@ -286,18 +283,32 @@
 
     $("setCustomName").value = s.custom_assistant_name || "";
     $("setCity").value = s.city || "Delhi";
+    if ($("setGeminiModel") && !$("setGeminiModel").matches(":focus")) {
+      $("setGeminiModel").value = s.gemini_model || "gemini-3.5-flash-lite";
+    }
+    if ($("setGeminiKey")) {
+      $("setGeminiKey").placeholder = s.gemini_configured
+        ? "Saved ✓ (leave blank to keep, or paste new key)"
+        : "Paste Gemini API key (optional — free tier)";
+    }
     if ($("setAiProvider")) $("setAiProvider").value = s.ai_provider || "auto";
     if ($("setMonthlyBudget")) $("setMonthlyBudget").value = s.monthly_budget ? String(s.monthly_budget) : "";
     if ($("setHaUrl")) $("setHaUrl").value = s.ha_url || "";
     if ($("togIncognito")) $("togIncognito").checked = Boolean(s.incognito_mode);
     const activeProvs = [];
-    if (s.gemini_configured) activeProvs.push("Gemini");
+    if (s.gemini_configured) activeProvs.push(`Gemini (${s.gemini_model || "gemini-3.5-flash-lite"})`);
     if (s.groq_configured) activeProvs.push("Groq");
     if (s.openrouter_configured) activeProvs.push("OpenRouter");
     if (s.ollama_url) activeProvs.push("Ollama");
     $("geminiHint").textContent = activeProvs.length
-      ? `Connected (DPAPI encrypted): ${activeProvs.join(", ")} + Auto Fallback`
-      : "Rich offline Hinglish engine active (add free Gemini/Groq/OpenRouter keys anytime).";
+      ? `Saved & encrypted: ${activeProvs.join(", ")} — tap Test to verify live.`
+      : "No API key needed for normal offline device use! Add free Gemini key anytime for smarter chat.";
+    const aiPill = $("aiStatusPill");
+    if (aiPill) {
+      const connected = s.gemini_configured || s.groq_configured;
+      aiPill.textContent = s.gemini_configured ? "GEMINI" : (s.groq_configured ? "GROQ" : "LOCAL");
+      aiPill.classList.toggle("live", connected);
+    }
     $("togSfx").checked = sfx.enabled;
     $("rngSfxVol").value = String(sfx.volume);
     if ($("rngVoiceRate") && s.voice_rate_mul != null) $("rngVoiceRate").value = String(s.voice_rate_mul);
@@ -769,16 +780,35 @@
       }
     });
 
-    // Mood chips
-    document.querySelectorAll(".mood-chip").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        sfx.moodShift();
-        const res = await bridge.setMood(btn.dataset.mood);
-        if (res.persona) {
-          applyPersona(res.persona);
-          toast(`${res.persona.mood_label} mode active!`);
-        }
+    // AI status pill opens Settings directly
+    $("aiStatusPill")?.addEventListener("click", () => { openDrawer("settingsDrawer"); refreshState(); });
+    // Gemini model quick-pick chips
+    document.querySelectorAll("[data-model]").forEach((b) => {
+      b.addEventListener("click", () => {
+        sfx.click();
+        if ($("setGeminiModel")) $("setGeminiModel").value = b.dataset.model;
       });
+    });
+    $("btnTestGemini")?.addEventListener("click", async () => {
+      sfx.click();
+      const key = $("setGeminiKey")?.value.trim() || "";
+      const model = $("setGeminiModel")?.value.trim() || "gemini-3.5-flash-lite";
+      $("geminiHint").textContent = `Testing ${model}...`;
+      try {
+        const r = await bridge.testGemini(key, model);
+        if (r.ok) {
+          sfx.done();
+          $("geminiHint").textContent = `Connected ✓ ${r.model} replied: ${r.reply || "OK"}`;
+          toast(`Gemini connected (${r.model})!`);
+        } else {
+          sfx.error();
+          $("geminiHint").textContent = `Failed (${r.model}): ${r.error || "Unknown error"}`;
+          toast(`Gemini failed: ${r.error}`, true);
+        }
+      } catch (err) {
+        sfx.error();
+        $("geminiHint").textContent = `Error: ${err.message}`;
+      }
     });
 
     // Quick & Palette command buttons
@@ -1141,10 +1171,18 @@
       toast("Switched to J.A.R.V.I.S. (Ma'am)");
       refreshState();
     });
+    $("setNeutral")?.addEventListener("click", async () => {
+      const res = await bridge.switchPersona("unknown");
+      applyPersona(res.persona);
+      sfx.moodShift();
+      toast("Switched to Neutral (no Sir/Ma'am)");
+      refreshState();
+    });
     $("btnSaveSettings").addEventListener("click", async () => {
       const patch = {
         custom_assistant_name: $("setCustomName").value.trim(),
         city: $("setCity").value.trim() || "Delhi",
+        gemini_model: $("setGeminiModel")?.value.trim() || "gemini-3.5-flash-lite",
         ai_provider: $("setAiProvider")?.value || "auto",
         monthly_budget: parseFloat($("setMonthlyBudget")?.value || "0") || 0,
         ha_url: $("setHaUrl")?.value.trim() || "",
@@ -1293,25 +1331,9 @@
       });
 
       const qBar = $("quickBar");
-      const phoneChips = [
-        ["Torch", "torch on"],
-        ["WhatsApp", "whatsapp kholo"],
-        ["YouTube", "youtube kholo"],
-        ["Camera", "camera kholo"],
-        ["Alarm", "alarm 7 am lagao"],
-        ["Vol +", "volume badhao"],
-        ["Weather", "weather batao"],
-        ["Stats", "battery batao"],
-      ];
-      qBar.innerHTML = "";
-      phoneChips.forEach(([label, cmd]) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "chip-btn";
-        b.textContent = label;
-        b.onclick = () => { sfx.click(); sendCommand(cmd, false); };
-        qBar.appendChild(b);
-      });
+      if (qBar) {
+        qBar.innerHTML = "";
+      }
 
       $("btnPairLaptop").addEventListener("click", async () => {
         const host = $("pairHost").value.trim();

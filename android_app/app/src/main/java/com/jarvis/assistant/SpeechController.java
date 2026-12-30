@@ -123,8 +123,17 @@ public final class SpeechController {
                     @Override public void onError(int err) { listener.onMicError("code_" + err); }
                     @Override public void onResults(Bundle results) {
                         ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        if (list != null && !list.isEmpty()) listener.onMicFinal(list.get(0));
-                        else listener.onMicError("no_speech");
+                        if (list != null && !list.isEmpty()) {
+                            String best = list.get(0);
+                            for (String cand : list) {
+                                if (cand != null && cand.trim().length() > best.trim().length()
+                                        && !cand.trim().isEmpty()) {
+                                    best = cand.trim();
+                                    break;
+                                }
+                            }
+                            listener.onMicFinal(best.trim());
+                        } else listener.onMicError("no_speech");
                     }
                     @Override public void onPartialResults(Bundle partial) {
                         ArrayList<String> list = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -138,8 +147,16 @@ public final class SpeechController {
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
+                    .putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
                     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 2);
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                ArrayList<String> allowed = new ArrayList<>();
+                allowed.add("en-IN");
+                allowed.add("hi-IN");
+                intent.putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true);
+                intent.putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", allowed);
+            }
             try {
                 recognizer.startListening(intent);
             } catch (Exception exc) {

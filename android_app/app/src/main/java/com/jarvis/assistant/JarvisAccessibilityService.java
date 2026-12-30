@@ -46,11 +46,91 @@ public final class JarvisAccessibilityService extends AccessibilityService {
     }
 
     public String readScreenText(int maxChars) {
+        return readScreenStructured(maxChars);
+    }
+
+    /** Structured, deduplicated screen snapshot (app package, inputs, clickable controls, visible text). */
+    public String readScreenStructured(int maxChars) {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return "";
+        java.util.LinkedHashSet<String> buttons = new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<String> texts = new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<String> inputs = new java.util.LinkedHashSet<>();
+        CharSequence pkg = root.getPackageName();
+        collectStructured(root, buttons, texts, inputs, 0);
+
         StringBuilder sb = new StringBuilder();
-        collectText(root, sb, maxChars);
-        return sb.toString().trim();
+        if (pkg != null) sb.append("App: ").append(pkg).append("\n");
+        if (!inputs.isEmpty()) sb.append("Inputs: ").append(joinCap(inputs, 6, 300)).append("\n");
+        if (!buttons.isEmpty()) sb.append("Buttons: ").append(joinCap(buttons, 14, 500)).append("\n");
+        if (!texts.isEmpty()) sb.append("Content: ").append(joinCap(texts, 30, Math.max(400, maxChars - sb.length())));
+        String out = sb.toString().trim();
+        return out.length() > maxChars ? out.substring(0, maxChars) : out;
+    }
+
+    private String joinCap(java.util.LinkedHashSet<String> set, int maxItems, int maxChars) {
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (String item : set) {
+            if (n >= maxItems || sb.length() >= maxChars) break;
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append(item);
+            n++;
+        }
+        return sb.toString();
+    }
+
+    private void collectStructured(AccessibilityNodeInfo node, java.util.Set<String> buttons,
+                                   java.util.Set<String> texts, java.util.Set<String> inputs, int depth) {
+        if (node == null || depth > 22 || texts.size() > 60) return;
+        CharSequence t = node.getText();
+        CharSequence d = node.getContentDescription();
+        String label = (t != null && t.length() > 0) ? t.toString().trim()
+                : ((d != null && d.length() > 0) ? d.toString().trim() : "");
+        if (!label.isEmpty()) {
+            String clean = label.replace('\n', ' ');
+            if (clean.length() > 90) clean = clean.substring(0, 90);
+            if (node.isEditable()) inputs.add(clean);
+            else if (node.isClickable()) buttons.add(clean);
+            else texts.add(clean);
+        } else if (node.isEditable()) {
+            inputs.add("(text box)");
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectStructured(node.getChild(i), buttons, texts, inputs, depth + 1);
+        }
+    }
+
+    /** Auto-tap the first playable video result inside YouTube search (skips ads & search bar). */
+    public boolean clickFirstYouTubeVideo() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        CharSequence pkg = root.getPackageName();
+        if (pkg == null || !pkg.toString().toLowerCase().contains("youtube")) return false;
+        return findYouTubeVideo(root, 0);
+    }
+
+    private boolean findYouTubeVideo(AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 18) return false;
+        CharSequence desc = node.getContentDescription();
+        if (desc != null) {
+            String d = desc.toString().toLowerCase();
+            boolean looksLikeVideo = (d.contains("minute") || d.contains("second") || d.contains("views")
+                    || d.contains("play video") || d.contains("hour"))
+                    && !d.contains("sponsored") && !d.contains("search") && !d.contains("filter")
+                    && !d.contains("shorts") && d.length() > 16;
+            if (looksLikeVideo) {
+                AccessibilityNodeInfo cur = node;
+                while (cur != null) {
+                    if (cur.isClickable()) return cur.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    cur = cur.getParent();
+                }
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            if (findYouTubeVideo(node.getChild(i), depth + 1)) return true;
+        }
+        return false;
     }
 
     private void collectText(AccessibilityNodeInfo node, StringBuilder sb, int maxChars) {

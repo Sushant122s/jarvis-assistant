@@ -320,8 +320,11 @@ public final class IntentRouter {
         String text = rawText == null ? "" : rawText.trim();
         String mood = Config.MOOD_COLORS.containsKey(currentMood) ? currentMood : "normal";
         String target = "laptop".equals(defaultTarget) ? "laptop" : "phone";
-        String honorific = persona == null ? "Boss" : persona.honorific;
-        String name = persona == null ? "F.R.I.D.A.Y." : persona.assistantName;
+        String honorific = persona == null ? "dost" : persona.honorific;
+        String name = persona == null ? "J.A.R.V.I.S." : persona.assistantName;
+        String pGender = persona == null ? "neutral" : persona.personaGender;
+        String stopVerb = "female".equals(pGender) ? "Ruk gayi" : ("male".equals(pGender) ? "Ruk gaya" : "Stopped");
+        String understandVerb = "female".equals(pGender) ? "Samajh sakti hoon" : ("male".equals(pGender) ? "Samajh sakta hoon" : "Samajh gaya");
 
         if (text.isEmpty()) {
             return new Route(true, "chat", mood, false, target, null, null,
@@ -336,15 +339,18 @@ public final class IntentRouter {
 
         // Stop speaking
         if (STOP_WORDS.contains(lower)) {
-            return new Route(false, "task", mood, false, target, "stop_speaking", args(), "Ruk gayi, " + honorific + ".", false);
+            return new Route(false, "task", mood, false, target, "stop_speaking", args(), stopVerb + ", " + honorific + ".", false);
         }
 
-        // Persona switch
-        if (lower.matches(".*\\b(main ladki hoon|i am a girl|jarvis ban jao|male mode)\\b.*")) {
+        // Persona switch (explicit user confirmation only!)
+        if (lower.matches(".*\\b(main ladki hoon|i am a girl|jarvis ban jao|male mode|female user)\\b.*")) {
             return new Route(false, "task", mood, false, "phone", "switch_persona", args("user_gender", "girl"), null, false);
         }
-        if (lower.matches(".*\\b(main ladka hoon|i am a boy|friday ban jao|female mode)\\b.*")) {
+        if (lower.matches(".*\\b(main ladka hoon|i am a boy|friday ban jao|female mode|male user)\\b.*")) {
             return new Route(false, "task", mood, false, "phone", "switch_persona", args("user_gender", "boy"), null, false);
+        }
+        if (lower.matches(".*\\b(neutral mode|reset gender|no sir maam)\\b.*")) {
+            return new Route(false, "task", mood, false, "phone", "switch_persona", args("user_gender", "unknown"), null, false);
         }
 
         // Explicit mood switches
@@ -549,10 +555,17 @@ public final class IntentRouter {
                 actName = "dial_number";
                 actArgs = args("number", "");
             }
-        } else if (lower.matches(".*\\b(gaana|song|music)\\b.*\\b(baja|chala|play|laga)\\b.*")) {
-            String q = text.replaceAll("(?i)\\b(yaar|bhai|please|ek|mast|koi|gaana|song|music|baja|chala|play|laga|de|do|dimaag|kharab|hai|aur)\\b", " ").replaceAll("\\s+", " ").trim();
-            actName = "web_search";
-            actArgs = args("engine", "youtube", "query", q.isEmpty() ? "trending hindi songs" : q);
+        } else if (lower.matches(".*\\b(youtube|yt)\\b.*\\b(play|baja|bajao|chala|chalao|sunao)\\b.*")
+                || lower.matches("^(?:play|bajao)\\s+.+\\s+(?:on|par|pe)\\s+(?:youtube|yt)$")) {
+            String q = text.replaceAll("(?i)\\b(open|kholo|khol|youtube|yt|and|aur|par|pe|play|song|gaana|music|video|baja|bajao|chala|chalao|sunao|karo|kar|de|do|on|the|ek|name|naam|mein|me)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            actName = "youtube_play";
+            actArgs = args("query", q.isEmpty() ? "trending hindi songs" : q);
+        } else if (lower.matches(".*\\b(gaana|song|music)\\b.*\\b(baja|bajao|chala|chalao|play|laga|sunao)\\b.*")) {
+            String q = text.replaceAll("(?i)\\b(yaar|bhai|please|ek|mast|koi|gaana|song|music|baja|bajao|chala|chalao|play|laga|sunao|de|do|dimaag|kharab|hai|aur|on|youtube)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            actName = "youtube_play";
+            actArgs = args("query", q.isEmpty() ? "trending hindi songs" : q);
         } else if (lower.matches(".*\\b(youtube|google)\\b.*\\b(search|chala|kholo|play)\\b.*") && !lower.matches("^(?:open\\s+)?(youtube|google)(?:\\s+kholo|\\s+open)?$")) {
             String eng = lower.contains("youtube") ? "youtube" : "google";
             String q = text.replaceAll("(?i)\\b(youtube|google|par|pe|search|chala|chalao|kholo|play|karo|kar)\\b", " ")
@@ -583,7 +596,7 @@ public final class IntentRouter {
 
         if (actName != null) {
             String prefix = cueHit ? ("serious".equals(detectedMood)
-                    ? "Samajh sakti hoon, " + honorific + ". "
+                    ? understandVerb + ", " + honorific + ". "
                     : "Vibe mode ON, " + honorific + "! ") : null;
             return new Route(false, cueHit ? "mix" : "task", detectedMood, !detectedMood.equals(mood),
                     "phone", actName, actArgs, prefix, false);

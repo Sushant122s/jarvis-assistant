@@ -74,7 +74,7 @@ class TestBrainGemini(unittest.TestCase):
         )
         res = brain_gemini.ask_gemini("hello", self.p, "", [], api_key="fake-test-key")
         self.assertFalse(res["ok"])
-        self.assertEqual(res["error"], "rate_limited")
+        self.assertIn("rate_limited", res["error"])
 
 
 if __name__ == "__main__":

@@ -73,7 +73,7 @@ def ask_best_provider(
     *,
     preferred: str = "auto",
     gemini_key: str = "",
-    gemini_model: str = "gemini-2.5-flash",
+    gemini_model: str = "gemini-3.5-flash-lite",
     groq_key: str = "",
     groq_model: str = "llama-3.3-70b-versatile",
     openrouter_key: str = "",

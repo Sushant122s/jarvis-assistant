@@ -45,7 +45,7 @@ public class IntentRouterTest {
         IntentRouter.Route mix = IntentRouter.route("dimaag kharab hai, ek gaana baja de", "normal", "phone", boy);
         assertEquals("mix", mix.intent);
         assertEquals("serious", mix.mood);
-        assertEquals("web_search", mix.actionName);
+        assertEquals("youtube_play", mix.actionName);
     }
 
     @Test
@@ -140,5 +140,19 @@ public class IntentRouterTest {
         IntentRouter.Route findF = IntentRouter.route("find file invoice", "normal", "phone", boy);
         assertEquals("search_files", findF.actionName);
         assertTrue(findF.actionArgs.optString("query").toLowerCase().contains("invoice"));
+    }
+
+    @Test
+    public void v2YoutubePlayAndNeutralGender() {
+        IntentRouter.Route yt = IntentRouter.route("open youtube and play kesariya", "normal", "phone", boy);
+        assertEquals("youtube_play", yt.actionName);
+        assertTrue(yt.actionArgs.optString("query").toLowerCase().contains("kesariya"));
+
+        Persona neutral = Persona.build("unknown", "", "normal", "Alex");
+        IntentRouter.Route stop = IntentRouter.route("stop", "normal", "phone", neutral);
+        assertEquals("Alex", neutral.honorific);
+        assertFalse(stop.localReply.toLowerCase().contains("boss"));
+        assertFalse(stop.localReply.toLowerCase().contains("ma'am"));
+        assertFalse(stop.localReply.toLowerCase().contains("sir"));
     }
 }

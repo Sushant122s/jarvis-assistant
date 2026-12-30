@@ -30,7 +30,7 @@ import org.json.JSONObject;
 
 public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
-            "torch", "open_app", "volume_change", "volume_mute", "system_stats",
+            "torch", "open_app", "youtube_play", "volume_change", "volume_mute", "system_stats",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
             "maps_search", "share_text", "find_contact", "clipboard_get",
             "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
@@ -406,8 +406,43 @@ public final class PhoneActions {
                     if (svc == null) {
                         return result(false, "Accessibility OFF hai — Settings mein 'J.A.R.V.I.S. Control' enable karo.", null, false, "");
                     }
-                    String txt = svc.readScreenText(500);
+                    String txt = svc.readScreenStructured(1800);
                     return result(true, txt.isEmpty() ? "Screen text khaali hai." : txt, null, false, "");
+                }
+
+                case "youtube_play": {
+                    String query = a.optString("query", "").trim();
+                    if (query.isEmpty()) query = "trending hindi songs";
+                    String enc = URLEncoder.encode(query, "UTF-8");
+                    Intent yt = new Intent(Intent.ACTION_SEARCH);
+                    yt.setPackage("com.google.android.youtube");
+                    yt.putExtra("query", query);
+                    yt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    boolean openedApp = false;
+                    try {
+                        ctx.startActivity(yt);
+                        openedApp = true;
+                    } catch (Exception ignored) {
+                        Intent web = new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://www.youtube.com/results?search_query=" + enc))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(web);
+                    }
+                    if (openedApp && JarvisAccessibilityService.getInstance() != null) {
+                        new Thread(() -> {
+                            try {
+                                Thread.sleep(2400);
+                                JarvisAccessibilityService svc = JarvisAccessibilityService.getInstance();
+                                if (svc != null && !svc.clickFirstYouTubeVideo()) {
+                                    Thread.sleep(1500);
+                                    svc = JarvisAccessibilityService.getInstance();
+                                    if (svc != null) svc.clickFirstYouTubeVideo();
+                                }
+                            } catch (InterruptedException ignored) {}
+                        }).start();
+                        return result(true, "YouTube par '" + query + "' play kar rahi hoon!", null, false, "");
+                    }
+                    return result(true, "YouTube par '" + query + "' search khol diya — auto-play ke liye Accessibility ON karo.", null, false, "");
                 }
 
                 case "nav_global": {

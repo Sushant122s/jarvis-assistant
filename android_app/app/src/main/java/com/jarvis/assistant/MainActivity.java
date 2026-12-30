@@ -86,7 +86,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
     }
 
     private Persona activePersona() {
-        return Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood());
+        return Persona.build(cfg.getUserGender(), cfg.getCustomAssistantName(), cfg.getMood(), cfg.getUserName());
     }
 
     private void resolveJs(String reqId, JSONObject payload) {
@@ -117,6 +117,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                 .put("custom_assistant_name", cfg.getCustomAssistantName())
                 .put("mood", cfg.getMood())
                 .put("gemini_configured", !secure.getSecret(KEY_GEMINI).isEmpty())
+                .put("gemini_model", cfg.getGeminiModel())
                 .put("groq_configured", !secure.getSecret(KEY_GROQ).isEmpty())
                 .put("sfx_enabled", cfg.isSfxEnabled())
                 .put("sfx_volume", cfg.getSfxVolume())
@@ -208,8 +209,10 @@ public final class MainActivity extends Activity implements SpeechController.Lis
         String apiKey = secure.getSecret(KEY_GEMINI);
         String groqKey = secure.getSecret(KEY_GROQ);
         if (r.needsLlm && (!apiKey.isEmpty() || !groqKey.isEmpty())) {
-            JSONObject llm = GeminiClient.askBest(text, p, memory.buildCompactSummary(cfg.getUserName()),
-                    memory.recentTurns(8), apiKey, cfg.getGeminiModel(), groqKey);
+            JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+            String screenCtx = acc != null ? acc.readScreenStructured(1200) : "";
+            JSONObject llm = GeminiClient.askBest(text, p, memory.buildCompactSummary(cfg.getUserName()), screenCtx,
+                    memory.recentTurns(10), apiKey, cfg.getGeminiModel(), groqKey);
             if (llm.optBoolean("ok", false)) {
                 String prov = llm.optString("provider", "gemini");
                 lastAiStatus = prov + "_connected";
@@ -235,7 +238,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
 
         if (actName != null) {
             if ("switch_persona".equals(actName)) {
-                String g = actArgs != null ? actArgs.optString("user_gender", "boy") : "boy";
+                String g = actArgs != null ? Persona.normalizeGender(actArgs.optString("user_gender", "unknown")) : "unknown";
                 cfg.setUserGender(g);
                 p = activePersona();
                 reply = "Online, " + p.honorific + ". Main " + p.assistantName + " hoon — ready!";
@@ -352,13 +355,13 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                             break;
                         }
                         case "onboarding":
-                            cfg.setUserGender(p.optString("user_gender", "boy"));
+                            cfg.setUserGender(Persona.normalizeGender(p.optString("user_gender", "unknown")));
                             cfg.setUserName(p.optString("user_name", ""));
                             cfg.setOnboarded(true);
                             res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
                             break;
                         case "switchPersona":
-                            cfg.setUserGender(p.optString("user_gender", "boy"));
+                            cfg.setUserGender(Persona.normalizeGender(p.optString("user_gender", "unknown")));
                             res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
                             break;
                         case "setMood":
@@ -381,11 +384,21 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                                 cfg.setAppLockEnabled(p.optBoolean("app_lock_enabled"));
                                 unlockedThisSession = true;
                             }
+                            if (p.has("gemini_model")) cfg.setGeminiModel(p.optString("gemini_model", Config.DEFAULT_GEMINI_MODEL));
                             if (p.has("gemini_api_key")) secure.putSecret(KEY_GEMINI, p.optString("gemini_api_key"));
                             if (p.has("groq_api_key")) secure.putSecret(KEY_GROQ, p.optString("groq_api_key"));
-                            if (p.has("gemini_api_key") || p.has("groq_api_key")) refreshAiStatus();
+                            if (p.has("gemini_api_key") || p.has("groq_api_key") || p.has("gemini_model")) refreshAiStatus();
                             res = new JSONObject().put("ok", true).put("persona", activePersona().toJson());
                             break;
+                        case "testGemini": {
+                            String k = p.optString("api_key", "").trim();
+                            if (k.isEmpty()) k = secure.getSecret(KEY_GEMINI);
+                            String m = p.optString("model", "").trim();
+                            if (m.isEmpty()) m = cfg.getGeminiModel();
+                            res = GeminiClient.testConnection(k, m);
+                            lastAiStatus = res.optBoolean("ok", false) ? "gemini_connected" : res.optString("error", "offline_rules");
+                            break;
+                        }
                         case "addNote": memory.addNote(p.optString("text")); res = new JSONObject().put("ok", true); break;
                         case "delNote": memory.deleteNote(p.optInt("id")); res = new JSONObject().put("ok", true); break;
                         case "addTodo": memory.addTodo(p.optString("text")); res = new JSONObject().put("ok", true); break;
