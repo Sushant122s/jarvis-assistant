@@ -205,4 +205,27 @@ public class IntentRouterTest {
         assertEquals("share_text", share.actionName);
         assertEquals("hello from jarvis", share.actionArgs.optString("text"));
     }
+
+    @Test
+    public void phaseEPriorityAppInteractionsRouteCleanly() {
+        IntentRouter.Route sp = IntentRouter.route("spotify par arijit singh play karo", "normal", "phone", boy);
+        assertEquals("spotify_play", sp.actionName);
+        assertTrue(sp.actionArgs.optString("query").toLowerCase().contains("arijit"));
+
+        IntentRouter.Route em = IntentRouter.route("email bhejo test@example.com hello boss", "normal", "phone", boy);
+        assertEquals("compose_email", em.actionName);
+        assertEquals("test@example.com", em.actionArgs.optString("to"));
+        assertTrue(em.actionArgs.optString("body").toLowerCase().contains("hello"));
+
+        IntentRouter.Route tg = IntentRouter.route("telegram par hello dost bhejo", "normal", "phone", boy);
+        assertEquals("open_telegram", tg.actionName);
+        assertTrue(tg.actionArgs.optString("text").toLowerCase().contains("hello"));
+
+        IntentRouter.Route gal = IntentRouter.route("gallery kholo", "normal", "phone", boy);
+        assertEquals("open_gallery", gal.actionName);
+
+        IntentRouter.Route ig = IntentRouter.route("instagram par @virat.kohli", "normal", "phone", boy);
+        assertEquals("open_instagram_profile", ig.actionName);
+        assertEquals("virat.kohli", ig.actionArgs.optString("handle"));
+    }
 }

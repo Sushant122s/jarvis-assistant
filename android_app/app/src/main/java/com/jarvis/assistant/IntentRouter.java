@@ -620,6 +620,30 @@ public final class IntentRouter {
                 actName = "dial_number";
                 actArgs = args("number", "");
             }
+        } else if (lower.matches(".*\\b(spotify)\\b.*\\b(play|baja|bajao|chala|chalao|sunao|song|gaana|music)\\b.*")) {
+            String q = text.replaceAll("(?i)\\b(open|kholo|khol|spotify|on|par|pe|play|song|gaana|music|baja|bajao|chala|chalao|sunao|karo|kar|de|do|in|mein|me|and|aur)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            actName = "spotify_play";
+            actArgs = args("query", q);
+        } else if (lower.matches(".*\\b(email|gmail|mail)\\b.*\\b(bhejo|likho|compose|draft|send)\\b.*")) {
+            Matcher emTo = Pattern.compile("([a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,})").matcher(text);
+            String to = emTo.find() ? emTo.group(1) : "";
+            String body = text.replaceAll("(?i)\\b(email|gmail|mail|par|pe|ko|bhejo|likho|compose|draft|send|karo|ek|a|an|saying|ki)\\b", " ")
+                    .replace(to, " ").replaceAll("\\s+", " ").trim();
+            actName = "compose_email";
+            actArgs = args("to", to, "subject", "", "body", body);
+        } else if (lower.matches(".*\\b(telegram)\\b.*\\b(bhejo|likho|send|msg|message)\\b.*")) {
+            String msg = text.replaceAll("(?i)\\b(telegram|par|pe|mein|me|bhejo|likho|send|msg|message|karo|ek|saying|ki)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            actName = "open_telegram";
+            actArgs = args("text", msg);
+        } else if (lower.matches(".*\\b(gallery|photos|photo gallery)\\b.*\\b(kholo|khol|open|dikhao)?\\b.*")) {
+            actName = "open_gallery";
+            actArgs = args();
+        } else if (lower.matches(".*\\b(instagram|insta)\\b.*@[a-zA-Z0-9._]+.*")) {
+            Matcher igH = Pattern.compile("@([a-zA-Z0-9._]{1,30})").matcher(text);
+            actName = "open_instagram_profile";
+            actArgs = args("handle", igH.find() ? igH.group(1) : "");
         } else if (lower.matches(".*\\b(youtube|yt)\\b.*\\b(play|baja|bajao|chala|chalao|sunao)\\b.*")
                 || lower.matches("^(?:play|bajao)\\s+.+\\s+(?:on|par|pe)\\s+(?:youtube|yt)$")) {
             String q = text.replaceAll("(?i)\\b(open|kholo|khol|youtube|yt|and|aur|par|pe|play|song|gaana|music|video|baja|bajao|chala|chalao|sunao|karo|kar|de|do|on|the|ek|name|naam|mein|me)\\b", " ")

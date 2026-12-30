@@ -64,6 +64,15 @@
 
 ---
 
+## 2e. Phase E Fresh Verification Results (Priority App Integrations)
+
+| Check | Status | Output |
+| --- | --- | --- |
+| `gradle :app:syncSharedHud :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` | `VERIFIED` | `BUILD SUCCESSFUL in 2m 30s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=41 failures=0 errors=0 skipped=0` (+2 new tests across `IntentRouterTest` & `PhoneActionsTest`), `LINT: errors=0 warnings=39` |
+| Python unit suite | `NOT RUN` (unchanged) | Last verified `85/85 OK` in `v2.4.0` (`f098090`); no Python files changed in Phase E. |
+
+---
+
 ## 3. Pending / Manual / Physical-Device Tests
 
 | Test Item | Status | Reason |

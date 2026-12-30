@@ -30,8 +30,10 @@ import org.json.JSONObject;
 
 public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
-            "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "volume_change", "volume_mute", "media_control", "set_brightness", "system_stats", "device_info",
-            "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp",
+            "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "spotify_play",
+            "volume_change", "volume_mute", "media_control", "set_brightness", "system_stats", "device_info",
+            "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp", "open_telegram",
+            "compose_email", "open_gallery", "open_instagram_profile",
             "maps_search", "share_text", "find_contact", "clipboard_get",
             "read_notifications", "read_screen", "nav_global", "tap_text", "take_screenshot",
             "scroll_screen", "type_text", "list_apps", "overlay_settings",
@@ -93,6 +95,23 @@ public final class PhoneActions {
             sb.append(i + 1).append(". ").append(labels.get(i));
         }
         return sb.toString();
+    }
+
+    /** Pure helper: sanitize Instagram handle to allowed characters only. */
+    public static String sanitizeHandle(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim().replaceFirst("^@+", "").replaceAll("[^a-zA-Z0-9._]", "");
+        return cleaned.length() > 30 ? cleaned.substring(0, 30) : cleaned;
+    }
+
+    /** Pure helper: build official URI for Spotify search fallback. */
+    public static String buildSpotifySearchUrl(String query) {
+        String q = (query == null || query.trim().isEmpty()) ? "trending" : query.trim();
+        try {
+            return "https://open.spotify.com/search/" + URLEncoder.encode(q, "UTF-8").replace("+", "%20");
+        } catch (Exception ignored) {
+            return "https://open.spotify.com/search/trending";
+        }
     }
 
     private java.util.List<String[]> queryContactsByName(String q) {
@@ -849,6 +868,95 @@ public final class PhoneActions {
                     JSONObject resp = httpGetJson("https://api.coingecko.com/api/v3/simple/price?ids=" + coin + "&vs_currencies=inr");
                     double price = resp.getJSONObject(coin).optDouble("inr", 0);
                     return result(price > 0, coin.toUpperCase() + ": ₹" + Math.round(price), null, false, "");
+                }
+
+                case "spotify_play": {
+                    String q = a.optString("query", "").trim();
+                    Intent sp = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+                    sp.setPackage("com.spotify.music");
+                    sp.putExtra(android.app.SearchManager.QUERY, q.isEmpty() ? "trending hindi songs" : q);
+                    sp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (sp.resolveActivity(ctx.getPackageManager()) != null) {
+                        ctx.startActivity(sp);
+                        return result(true, "Spotify par '" + (q.isEmpty() ? "music" : q) + "' search/play kar diya!", null, false, "");
+                    }
+                    Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse(buildSpotifySearchUrl(q)))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(web);
+                    return result(true, "Spotify app nahi mila — web search khol diya!", null, false, "");
+                }
+
+                case "compose_email": {
+                    String to = a.optString("to", "").trim();
+                    String subject = a.optString("subject", "").trim();
+                    String body = a.optString("body", "").trim();
+                    Intent em = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(to)))
+                            .putExtra(Intent.EXTRA_SUBJECT, subject)
+                            .putExtra(Intent.EXTRA_TEXT, body)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (em.resolveActivity(ctx.getPackageManager()) != null) {
+                        ctx.startActivity(em);
+                        return result(true, "Email draft khol diya — review karke Send tap karo!", null, false, "");
+                    }
+                    return result(false, "Koi email app installed nahi mila.", null, false, "");
+                }
+
+                case "open_telegram": {
+                    String txt = a.optString("text", "").trim();
+                    if (!txt.isEmpty()) {
+                        Intent send = new Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .setPackage("org.telegram.messenger")
+                                .putExtra(Intent.EXTRA_TEXT, txt)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        if (send.resolveActivity(ctx.getPackageManager()) != null) {
+                            ctx.startActivity(send);
+                            return result(true, "Telegram share draft ready hai — chat chunke Send tap karo!", null, false, "");
+                        }
+                    }
+                    Intent launch = ctx.getPackageManager().getLaunchIntentForPackage("org.telegram.messenger");
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(launch);
+                        return result(true, "Telegram khol diya!", null, false, "");
+                    }
+                    return result(false, "Telegram installed nahi mila.", null, false, "");
+                }
+
+                case "open_gallery": {
+                    Intent gal = new Intent(Intent.ACTION_VIEW, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (gal.resolveActivity(ctx.getPackageManager()) != null) {
+                        ctx.startActivity(gal);
+                        return result(true, "Gallery khol di!", null, false, "");
+                    }
+                    Intent alt = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(alt);
+                    return result(true, "Gallery khol di!", null, false, "");
+                }
+
+                case "open_instagram_profile": {
+                    String handle = sanitizeHandle(a.optString("handle", ""));
+                    if (handle.isEmpty()) {
+                        Intent launch = ctx.getPackageManager().getLaunchIntentForPackage("com.instagram.android");
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            ctx.startActivity(launch);
+                            return result(true, "Instagram khol diya!", null, false, "");
+                        }
+                        return result(false, "Instagram installed nahi mila.", null, false, "");
+                    }
+                    Uri uri = Uri.parse("https://www.instagram.com/" + handle + "/");
+                    Intent ig = new Intent(Intent.ACTION_VIEW, uri)
+                            .setPackage("com.instagram.android")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (ig.resolveActivity(ctx.getPackageManager()) != null) {
+                        ctx.startActivity(ig);
+                        return result(true, "Instagram par @" + handle + " khol diya!", null, false, "");
+                    }
+                    ctx.startActivity(new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return result(true, "Browser mein Instagram @" + handle + " khol diya!", null, false, "");
                 }
 
                 default:

@@ -79,7 +79,19 @@
   - `dist/release/latest.json` (`LATEST_JSON_BOM=False`) & `dist/release/SHA256SUMS.txt`.
 - **Skipped remote tag/release upload intentionally until `origin/master` is pushed** so we do not create another remote tag pointing to `99ac8f5` (`v0.4.0`).
 
-## 7. Known Issues & Next Recommended Phase
-- **`REL-001` (Owner Action):** Push `master` from an interactive terminal (`git push origin master`) so GitHub Actions CI runs and releases can tag the real `v2.4.0` commit.
-- **`SEC-002` / `SEC-003`:** LAN TLS pinning and detached Ed25519 OTA manifest signatures remain planned security upgrades.
-- **Physical Device QA:** Attach Vivo V2321 over USB and install `dist/android/Jarvis-Android-v2.4.0.apk` to verify the Phase B 5-tab HUD, Phase C clarifications, and Phase D brightness & contact disambiguation live.
+## 7. Phase E — Priority App-Interaction Integrations (Completed)
+- **`android_app/.../PhoneActions.java`:** Added 5 official-intent/app-link actions (zero private APIs, zero scraping, zero silent sending):
+  - `spotify_play` (`MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` targeting `com.spotify.music`, safe web fallback via `buildSpotifySearchUrl()`).
+  - `compose_email` (`Intent.ACTION_SENDTO` `mailto:` draft — user reviews & taps Send).
+  - `open_telegram` (`org.telegram.messenger` share draft or direct launch).
+  - `open_gallery` (`MediaStore.Images.Media.EXTERNAL_CONTENT_URI` with `CATEGORY_APP_GALLERY` fallback).
+  - `open_instagram_profile` (official `https://www.instagram.com/<handle>/` link with `sanitizeHandle()` sanitizer + browser fallback).
+- **`android_app/.../IntentRouter.java`:** Added Hinglish/English routing for Spotify, Email/Gmail compose, Telegram, Gallery, and Instagram `@handle`.
+- **`shared_hud/js/app.js`:** Added real `Spotify`, `Email Draft`, and `Gallery` quick-control cards to `PHONE_COMMANDS`.
+- **Tests Added:** `IntentRouterTest.phaseEPriorityAppInteractionsRouteCleanly` & `PhoneActionsTest.phaseESanitizersAndSpotifyUrlWork` (+2 JUnit tests).
+- **Verified Counts:** Android JUnit `41/41` (`0` failures/errors/skipped), Lint `errors=0 warnings=39`.
+
+## 8. Known Issues & Next Recommended Phase
+- **`REL-001` (Owner Action):** Push `master` from an interactive terminal (`git push origin master`) so GitHub Actions CI runs and releases can tag the real commits.
+- **`SEC-002` / `SEC-003`:** LAN TLS pinning and detached Ed25519 OTA manifest signatures remain planned security upgrades (**Phase H**).
+- **Physical Device QA:** Attach Vivo V2321 over USB and test `v2.4.0` (or rebuild `v2.5.0` after Phase H) across the 5-tab HUD, brightness, contact disambiguation, and priority app intents.

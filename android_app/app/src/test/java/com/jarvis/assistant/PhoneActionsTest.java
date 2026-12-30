@@ -9,12 +9,26 @@ public class PhoneActionsTest {
         assertTrue(PhoneActions.isAllowed("device_info"));
         assertTrue(PhoneActions.isAllowed("media_control"));
         assertTrue(PhoneActions.isAllowed("set_brightness"));
+        assertTrue(PhoneActions.isAllowed("spotify_play"));
+        assertTrue(PhoneActions.isAllowed("compose_email"));
+        assertTrue(PhoneActions.isAllowed("open_telegram"));
+        assertTrue(PhoneActions.isAllowed("open_gallery"));
+        assertTrue(PhoneActions.isAllowed("open_instagram_profile"));
         assertTrue(PhoneActions.isAllowed("share_text"));
         assertTrue(PhoneActions.isAllowed("open_app_and_do"));
         assertTrue(PhoneActions.isAllowed("search_in_app"));
         assertFalse(PhoneActions.isAllowed("shell_exec"));
         assertFalse(PhoneActions.isAllowed("rm_rf"));
         assertFalse(PhoneActions.isAllowed(null));
+    }
+
+    @Test
+    public void phaseESanitizersAndSpotifyUrlWork() {
+        assertEquals("virat.kohli", PhoneActions.sanitizeHandle("@@virat.kohli! "));
+        assertEquals("", PhoneActions.sanitizeHandle("   "));
+        assertEquals(30, PhoneActions.sanitizeHandle("abcdefghijklmnopqrstuvwxyz1234567890").length());
+        assertEquals("https://open.spotify.com/search/arijit%20singh", PhoneActions.buildSpotifySearchUrl("arijit singh"));
+        assertEquals("https://open.spotify.com/search/trending", PhoneActions.buildSpotifySearchUrl(""));
     }
 
     @Test
