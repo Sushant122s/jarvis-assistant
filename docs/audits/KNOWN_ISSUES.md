@@ -13,7 +13,7 @@
 | `SEC-008` | **Medium** | Secrets at Rest | `core_windows/security.py:protect_secret()` now fails closed (`RuntimeError`) when DPAPI is unavailable or fails, refusing plaintext storage unless `allow_insecure_fallback=True`. | FIXED (P2) | P2 |
 | `ARCH-001` | **Medium** | Maintainability | Monolithic `shared_hud/js/app.js` (1372 lines) and `core_windows/server.py` (1252 lines). | OPEN | P1–P3 |
 | `ARCH-002` | **Medium** | CI Coverage | `.github/workflows/ci.yml` updated with full Python deps, tag↔`VERSION` match check, and strict Lint gate. Awaiting owner `git push origin master` to execute on GitHub. | READY (awaiting push) | P1 |
-| `QA-001` | **Low** | Test Coverage | Missing unit tests for `SecureStore`, `MemoryDbHelper`, `RemoteLaptopClient`, `SpeechController.cleanForSpeech()`. | OPEN | P1/P2 |
+| `QA-001` | **Low** | Test Coverage | Android JUnit expanded to 27 tests covering `IntentRouter`, `Persona`, `GeminiClient`, `OtaUpdater`, `RemoteLaptopClient`, and `SpeechController`. Only Android-framework classes (`SecureStore`, `MemoryDbHelper`) remain for instrumented/Robolectric tests. | PARTIAL (P4) | P5/P12 |
 | `VER-001` | **Low** | Docs / Version | `README.md:18,32-33` drifted to `v2.0.0`. Updated to `v2.1.0` in P0. | FIXED (P0) | P0 |
 | `AND-001` | **Low** | Android Live State | `JarvisNotificationListener` is OFF on Vivo V2321 (opt-in user toggle). | EXPECTED | User Toggle |
 | `HW-001` | **Info** | Hardware Limits | 3.92 GB RAM / 2-core Pentium B960 prevents heavy local 7B+ LLMs, local Whisper, or heavy CV models. | PERMANENT CONSTRAINT | — |

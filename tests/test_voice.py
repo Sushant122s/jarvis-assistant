@@ -52,6 +52,12 @@ class TestVoice(unittest.TestCase):
         self.assertNotIn("°C", out)
         self.assertNotIn("₹", out)
 
+        hi = voice.clean_for_speech("नमस्ते भाई $100 · 98°F 🚀")
+        self.assertIn("नमस्ते", hi)
+        self.assertIn("dollars", hi)
+        self.assertIn("degree fahrenheit", hi)
+        self.assertNotIn("🚀", hi)
+
 
 if __name__ == "__main__":
     unittest.main()

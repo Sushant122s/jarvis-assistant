@@ -172,4 +172,15 @@ public class IntentRouterTest {
         assertEquals("search_in_app", inApp.actionName);
         assertEquals("shoes", inApp.actionArgs.optString("query").toLowerCase());
     }
+
+    @Test
+    public void p4DevanagariVoiceCommandsRouteCleanly() {
+        IntentRouter.Route yt = IntentRouter.route("youtube खोलो", "normal", "phone", boy);
+        assertEquals("open_app", yt.actionName);
+        assertEquals("youtube", yt.actionArgs.optString("app").toLowerCase());
+
+        IntentRouter.Route ig = IntentRouter.route("instagram खोल दो", "normal", "phone", boy);
+        assertEquals("open_app", ig.actionName);
+        assertEquals("instagram", ig.actionArgs.optString("app").toLowerCase());
+    }
 }
