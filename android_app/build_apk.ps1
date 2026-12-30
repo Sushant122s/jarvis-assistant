@@ -1,13 +1,19 @@
-# Build signed Jarvis-Android-v0.2.0.apk (low-RAM safe: --no-daemon, no Kotlin/Compose bloat)
+﻿# Build signed Jarvis-Android-v2.1.0.apk (low-RAM safe: --no-daemon, no Kotlin/Compose bloat)
+param(
+    [switch]$GenerateNewKeystore
+)
 $ErrorActionPreference = "Stop"
 $AndroidRoot = $PSScriptRoot
 Set-Location $AndroidRoot
 
-# Ensure permanent local release keystore exists (git-ignored, never committed or printed!)
+# NEVER silently regenerate an existing release keystore — fail hard unless explicitly requested!
 $KsFile = Join-Path $AndroidRoot "release.jks"
 $KsProps = Join-Path $AndroidRoot "keystore.properties"
 if (-not (Test-Path $KsFile) -or -not (Test-Path $KsProps)) {
-    Write-Host "[1/4] Generating permanent local release keystore (git-ignored)..." -ForegroundColor Cyan
+    if (-not $GenerateNewKeystore) {
+        throw "Release keystore missing ($KsFile / $KsProps). Aborting to protect OTA signing identity! Restore your backup or pass -GenerateNewKeystore explicitly for a brand-new identity."
+    }
+    Write-Host "[1/4] Generating NEW local release keystore (explicitly requested, git-ignored)..." -ForegroundColor Yellow
     $bytes = New-Object byte[] 18
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $pass = [Convert]::ToBase64String($bytes) -replace '[^a-zA-Z0-9]', 'A'
