@@ -89,8 +89,14 @@
       isAndroid ? nativeCall("delTodo", { id }) : req("DELETE", `/api/memory/todo/${id}`),
     addFact: (key, value) =>
       isAndroid ? nativeCall("addFact", { key, value }) : req("POST", "/api/memory/fact", { key, value }),
+    updateFact: (id, key, value) =>
+      isAndroid ? nativeCall("updateFact", { id, key, value }) : req("POST", "/api/memory/fact/update", { id, key, value }),
     delFact: (id) =>
       isAndroid ? nativeCall("delFact", { id }) : req("DELETE", `/api/memory/fact/${id}`),
+    clearTurns: () =>
+      isAndroid ? nativeCall("clearTurns") : req("POST", "/api/memory/turns/clear", {}),
+    requestPermission: (key) =>
+      isAndroid ? nativeCall("requestPermission", { key }) : Promise.resolve({ ok: false }),
     exportMemory: () =>
       isAndroid ? nativeCall("exportMemory") : req("POST", "/api/memory/export", {}),
     wipeMemory: (confirmed) =>

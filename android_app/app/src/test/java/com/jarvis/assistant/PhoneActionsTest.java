@@ -8,6 +8,7 @@ public class PhoneActionsTest {
     public void allowlistIncludesPhase5ActionsAndBlocksShell() {
         assertTrue(PhoneActions.isAllowed("device_info"));
         assertTrue(PhoneActions.isAllowed("media_control"));
+        assertTrue(PhoneActions.isAllowed("speakerphone"));
         assertTrue(PhoneActions.isAllowed("set_brightness"));
         assertTrue(PhoneActions.isAllowed("spotify_play"));
         assertTrue(PhoneActions.isAllowed("compose_email"));

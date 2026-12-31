@@ -199,6 +199,30 @@ class MemoryStore:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def update_fact(self, fact_id: int, key: str, value: str) -> dict[str, Any] | None:
+        k = (key or "").strip()[:64]
+        v = (value or "").strip()[:240]
+        if not k or not v:
+            raise ValueError("Fact key and value are required")
+        now = time.time()
+        with self._lock:
+            existing = self._conn.execute("SELECT id FROM facts WHERE id = ?", (int(fact_id),)).fetchone()
+            if not existing:
+                return None
+            # Reject duplicate key belonging to another row cleanly
+            dup = self._conn.execute("SELECT id FROM facts WHERE key = ? AND id != ?", (k, int(fact_id))).fetchone()
+            if dup:
+                raise ValueError(f"Fact key '{k}' already exists")
+            self._conn.execute(
+                "UPDATE facts SET key = ?, value = ?, updated_at = ? WHERE id = ?",
+                (k, v, now, int(fact_id)),
+            )
+            self._conn.commit()
+            row = self._conn.execute(
+                "SELECT id, key, value, updated_at FROM facts WHERE id = ?", (int(fact_id),)
+            ).fetchone()
+            return dict(row) if row else None
+
     def delete_fact(self, fact_id: int) -> bool:
         with self._lock:
             cur = self._conn.execute("DELETE FROM facts WHERE id = ?", (int(fact_id),))
@@ -224,6 +248,12 @@ class MemoryStore:
                 (self.MAX_TURNS,),
             )
             self._conn.commit()
+
+    def clear_turns(self) -> int:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM turns")
+            self._conn.commit()
+            return cur.rowcount
 
     def recent_turns(self, limit: int = 12) -> list[dict[str, Any]]:
         cap = max(1, min(int(limit), self.MAX_TURNS))

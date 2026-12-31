@@ -31,7 +31,7 @@ import org.json.JSONObject;
 public final class PhoneActions {
     public static final Set<String> ALLOWED_ACTIONS = new HashSet<>(Arrays.asList(
             "torch", "open_app", "open_app_and_do", "search_in_app", "youtube_play", "spotify_play",
-            "volume_change", "volume_mute", "media_control", "set_brightness", "system_stats", "device_info",
+            "volume_change", "volume_mute", "media_control", "speakerphone", "set_brightness", "system_stats", "device_info",
             "set_alarm", "set_timer", "dial_number", "make_call", "open_sms", "open_whatsapp", "open_telegram",
             "compose_email", "open_gallery", "open_instagram_profile",
             "maps_search", "share_text", "find_contact", "clipboard_get",
@@ -212,6 +212,31 @@ public final class PhoneActions {
                     if (am != null) am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
                             AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
                     return result(true, "Volume mute toggle ho gaya.", null, false, "");
+                }
+
+                case "speakerphone": {
+                    AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                    if (am == null) return result(false, "Audio service unavailable.", null, false, "");
+                    boolean on = a.optBoolean("on", !am.isSpeakerphoneOn());
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        java.util.List<android.media.AudioDeviceInfo> devs = am.getAvailableCommunicationDevices();
+                        android.media.AudioDeviceInfo target = null;
+                        for (android.media.AudioDeviceInfo d : devs) {
+                            if (on && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                                target = d; break;
+                            }
+                            if (!on && d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) {
+                                target = d; break;
+                            }
+                        }
+                        if (target != null) am.setCommunicationDevice(target);
+                        else am.clearCommunicationDevice();
+                    } else {
+                        //noinspection deprecation
+                        am.setSpeakerphoneOn(on);
+                    }
+                    return result(true, on ? "Speakerphone ON kar diya." : "Speakerphone OFF kar diya.",
+                            new JSONObject().put("speaker_on", on), false, "");
                 }
 
                 case "volume_change": {

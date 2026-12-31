@@ -98,6 +98,19 @@ public final class MemoryDbHelper extends SQLiteOpenHelper {
         return arr;
     }
 
+    public synchronized boolean updateFact(int id, String key, String value) {
+        if (key == null || value == null || key.trim().isEmpty() || value.trim().isEmpty()) return false;
+        ContentValues cv = new ContentValues();
+        cv.put("k", key.trim());
+        cv.put("v", value.trim());
+        cv.put("updated_at", System.currentTimeMillis());
+        try {
+            return getWritableDatabase().update("facts", cv, "id = ?", new String[]{String.valueOf(id)}) > 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     public synchronized void deleteFact(int id) {
         getWritableDatabase().delete("facts", "id = ?", new String[]{String.valueOf(id)});
     }
@@ -114,6 +127,10 @@ public final class MemoryDbHelper extends SQLiteOpenHelper {
         db.insert("turns", null, cv);
         db.execSQL("DELETE FROM turns WHERE id NOT IN (SELECT id FROM turns ORDER BY id DESC LIMIT ?)",
                 new Object[]{MAX_TURNS});
+    }
+
+    public synchronized int clearTurns() {
+        return getWritableDatabase().delete("turns", null, null);
     }
 
     public synchronized JSONArray recentTurns(int limit) {

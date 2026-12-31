@@ -996,6 +996,23 @@ class _JarvisHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": str(exc)})
             return
 
+        if path == "/api/memory/fact/update":
+            try:
+                fid = int(body.get("id", 0))
+                fact = self.server.memory.update_fact(fid, str(body.get("key", "")), str(body.get("value", "")))
+                if not fact:
+                    self._send_json(404, {"ok": False, "error": "Fact not found"})
+                    return
+                self._send_json(200, {"ok": True, "fact": fact})
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return
+
+        if path == "/api/memory/turns/clear":
+            removed = self.server.memory.clear_turns()
+            self._send_json(200, {"ok": True, "removed": removed})
+            return
+
         if path == "/api/memory/note":
             try:
                 note = self.server.memory.add_note(str(body.get("text", "")))
@@ -1349,6 +1366,14 @@ class _JarvisHandler(BaseHTTPRequestHandler):
             if dev_id <= 0:
                 self._send_json(400, {"ok": False, "error": "device_id required"})
                 return
+            # Owner-scoped enforcement: remote bearer tokens may rotate only their own device
+            if not _is_loopback(self.client_address[0]):
+                auth = self.headers.get("Authorization", "")
+                raw_caller = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+                caller_dev = self.server.memory.verify_device_token_hash(hash_token(raw_caller)) if raw_caller else None
+                if not caller_dev or int(caller_dev.get("id", -1)) != dev_id:
+                    self._send_json(403, {"ok": False, "error": "Forbidden: cannot rotate another device's token."})
+                    return
             new_token = secrets.token_urlsafe(32)
             dev = self.server.memory.rotate_device_token(dev_id, hash_token(new_token))
             if not dev:

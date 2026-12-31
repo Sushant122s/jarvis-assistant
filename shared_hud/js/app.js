@@ -23,6 +23,8 @@
   let activeTab = "home";
   let pendingOta = null;
   let chatHistoryCount = 0;
+  let turnsHydrated = false;
+  let editingFactId = null;
   const recentMessages = [];
 
   const PHONE_COMMANDS = [
@@ -39,6 +41,8 @@
     ["🗺 Maps", "maps kholo"],
     ["ℹ Device Info", "device info"],
     ["⏯ Media Play/Pause", "media play pause"],
+    ["🔊 Speaker ON", "speakerphone on"],
+    ["🔈 Speaker OFF", "speakerphone off"],
     ["🔔 Notifications", "notifications padho"],
     ["👁 Read Screen", "screen padho"],
     ["📜 Scroll Down", "scroll down"],
@@ -339,14 +343,34 @@
         const li = document.createElement("li");
         const sp = document.createElement("span");
         sp.textContent = `${f.key}: ${f.value}`;
+        const acts = document.createElement("div");
+        acts.className = "inline-form";
+        const editBtn = document.createElement("button");
+        editBtn.className = "mini-btn";
+        editBtn.textContent = "✎";
+        editBtn.title = "Edit fact";
+        editBtn.onclick = () => {
+          editingFactId = f.id;
+          $("factKeyInput").value = f.key;
+          $("factValInput").value = f.value;
+          $("addFactBtn").textContent = "Update";
+          $("factValInput").focus();
+        };
         const btn = document.createElement("button");
         btn.className = "mini-btn";
         btn.textContent = "✕";
         btn.onclick = async () => {
           await bridge.delFact(f.id);
+          if (editingFactId === f.id) {
+            editingFactId = null;
+            $("factKeyInput").value = "";
+            $("factValInput").value = "";
+            $("addFactBtn").textContent = "Save";
+          }
           refreshState();
         };
-        li.append(sp, btn);
+        acts.append(editBtn, btn);
+        li.append(sp, acts);
         factsUl.appendChild(li);
       });
   }
@@ -447,6 +471,39 @@
         const o = s.overlay_enabled ? "ON" : "OFF";
         $("permSummary").textContent = `Accessibility: ${a} · Notifications: ${n} · Bubble: ${o}`;
       }
+      const pList = $("permChecklist");
+      if (pList && s.permissions) {
+        pList.innerHTML = "";
+        const labels = [
+          ["mic", "Microphone (Voice)"],
+          ["contacts", "Contacts (Call / WhatsApp)"],
+          ["call", "Direct Phone Call"],
+          ["calendar", "Calendar Events"],
+          ["sms", "Read SMS Inbox"],
+          ["camera", "Camera / QR"],
+          ["post_notifications", "Notifications Banner"],
+          ["write_settings", "Brightness Control"],
+          ["accessibility", "Accessibility (In-App)"],
+          ["notif_listener", "Notification Reader"],
+          ["overlay", "Floating Bubble"],
+        ];
+        labels.forEach(([key, label]) => {
+          const granted = Boolean(s.permissions[key]);
+          const li = document.createElement("li");
+          const sp = document.createElement("span");
+          sp.textContent = `${granted ? "✓" : "○"} ${label}`;
+          const btn = document.createElement("button");
+          btn.className = "mini-btn";
+          btn.textContent = granted ? "ON" : "Allow";
+          btn.disabled = granted;
+          btn.onclick = async () => {
+            await bridge.requestPermission(key);
+            setTimeout(refreshState, 900);
+          };
+          li.append(sp, btn);
+          pList.appendChild(li);
+        });
+      }
     }
     renderPalette();
 
@@ -515,6 +572,16 @@
 
       renderMemory(state);
       renderSettings(state);
+
+      if (!turnsHydrated && Array.isArray(state.turns) && state.turns.length > 0) {
+        turnsHydrated = true;
+        const feed = $("chatFeed");
+        if (feed && feed.children.length === 0) {
+          state.turns.forEach((t) => {
+            if (t && t.text) appendMsg(t.role === "user" ? "user" : "assistant", t.text);
+          });
+        }
+      }
 
       // Update proactive alert badge count
       const alerts = state.alerts || [];
@@ -1244,6 +1311,19 @@
     });
 
     // Memory CRUD & live search
+    $("btnClearChat")?.addEventListener("click", async () => {
+      await bridge.clearTurns();
+      const feed = $("chatFeed");
+      if (feed) feed.innerHTML = "";
+      recentMessages.length = 0;
+      chatHistoryCount = 0;
+      turnsHydrated = true;
+      if ($("chatCount")) $("chatCount").textContent = "0 msgs";
+      const rec = $("recentLines");
+      if (rec) rec.innerHTML = '<div class="recent-line user">Chat cleared. Tap mic or type to begin.</div>';
+      sfx.done();
+      toast("Conversation history cleared.");
+    });
     $("memorySearchInput")?.addEventListener("input", () => {
       if (state) renderMemory(state);
     });
@@ -1251,12 +1331,24 @@
       const k = $("factKeyInput").value.trim();
       const v = $("factValInput").value.trim();
       if (!k || !v) return;
-      await bridge.addFact(k, v);
-      $("factKeyInput").value = "";
-      $("factValInput").value = "";
-      sfx.done();
-      toast(`Saved fact: ${k}`);
-      refreshState();
+      try {
+        if (editingFactId !== null) {
+          await bridge.updateFact(editingFactId, k, v);
+          toast(`Updated fact: ${k}`);
+        } else {
+          await bridge.addFact(k, v);
+          toast(`Saved fact: ${k}`);
+        }
+        editingFactId = null;
+        $("factKeyInput").value = "";
+        $("factValInput").value = "";
+        $("addFactBtn").textContent = "Save";
+        sfx.done();
+        refreshState();
+      } catch (err) {
+        sfx.error();
+        toast(err.message, true);
+      }
     });
     $("addNoteBtn").addEventListener("click", async () => {
       const val = $("noteInput").value.trim();

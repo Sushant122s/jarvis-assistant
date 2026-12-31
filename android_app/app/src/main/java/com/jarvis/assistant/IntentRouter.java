@@ -529,6 +529,10 @@ public final class IntentRouter {
             boolean turnOff = lower.matches(".*\\b(off|band|close)\\b.*");
             actName = "torch";
             actArgs = args("on", !turnOff);
+        } else if (lower.matches(".*\\b(speaker|speakerphone|loudspeaker)\\b.*")) {
+            boolean turnOff = lower.matches(".*\\b(off|band|close|disable)\\b.*");
+            actName = "speakerphone";
+            actArgs = args("on", !turnOff);
         } else if (lower.matches(".*\\b(mute|unmute|awaaz band)\\b.*")) {
             actName = "volume_mute";
             actArgs = args();

@@ -228,4 +228,15 @@ public class IntentRouterTest {
         assertEquals("open_instagram_profile", ig.actionName);
         assertEquals("virat.kohli", ig.actionArgs.optString("handle"));
     }
+
+    @Test
+    public void missionSpeakerphoneRoutesCleanly() {
+        IntentRouter.Route spOn = IntentRouter.route("speakerphone on", "normal", "phone", boy);
+        assertEquals("speakerphone", spOn.actionName);
+        assertTrue(spOn.actionArgs.optBoolean("on"));
+
+        IntentRouter.Route spOff = IntentRouter.route("speaker band karo", "normal", "phone", boy);
+        assertEquals("speakerphone", spOff.actionName);
+        assertFalse(spOff.actionArgs.optBoolean("on"));
+    }
 }

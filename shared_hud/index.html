@@ -139,7 +139,10 @@
             <h2>Conversations</h2>
             <p class="view-sub">Natural Hindi, English &amp; Hinglish chat</p>
           </div>
-          <span id="chatCount" class="meta-chip">0 msgs</span>
+          <div class="inline-form">
+            <span id="chatCount" class="meta-chip">0 msgs</span>
+            <button id="btnClearChat" class="mini-btn" type="button" title="Clear conversation history">Clear</button>
+          </div>
         </div>
         <div class="feed-wrap" id="chatFeed" aria-live="polite"></div>
       </section>
@@ -327,6 +330,7 @@
               <option value="hi-IN">Hindi (hi-IN)</option>
             </select>
             <small class="hint-text" id="permSummary">Accessibility / Bubble / Notifications enable karne se kisi bhi app ke andar voice se kaam hoga.</small>
+            <ul id="permChecklist" class="item-list"></ul>
           </div>
 
           <div class="panel-card hidden" id="androidPairSection">

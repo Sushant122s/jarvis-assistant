@@ -132,6 +132,7 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                 .put("accessibility_enabled", JarvisAccessibilityService.getInstance() != null)
                 .put("notif_enabled", JarvisNotificationListener.isConnected())
                 .put("overlay_enabled", Settings.canDrawOverlays(this))
+                .put("permissions", buildPermissionsStatus())
                 .put("city", cfg.getCity())
                 .put("laptop_paired", paired)
                 .put("laptop_host", laptopHost);
@@ -156,6 +157,68 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                 .put("timers", new JSONArray())
                 .put("fired_timers", new JSONArray())
                 .put("diagnostics", diag);
+    }
+
+    private JSONObject buildPermissionsStatus() {
+        JSONObject perms = new JSONObject();
+        try {
+            perms.put("mic", checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+            perms.put("contacts", checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED);
+            perms.put("call", checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED);
+            perms.put("calendar", checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED);
+            perms.put("sms", checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED);
+            perms.put("camera", checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
+            boolean notifPost = Build.VERSION.SDK_INT < 33
+                    || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED;
+            perms.put("post_notifications", notifPost);
+            perms.put("write_settings", Settings.System.canWrite(this));
+            perms.put("accessibility", JarvisAccessibilityService.getInstance() != null);
+            perms.put("overlay", Settings.canDrawOverlays(this));
+            perms.put("notif_listener", JarvisNotificationListener.isConnected());
+        } catch (Exception ignored) {}
+        return perms;
+    }
+
+    private JSONObject requestPermissionByKey(String key) {
+        JSONObject out = new JSONObject();
+        try {
+            String runtime = null;
+            if ("mic".equals(key)) runtime = Manifest.permission.RECORD_AUDIO;
+            else if ("contacts".equals(key)) runtime = Manifest.permission.READ_CONTACTS;
+            else if ("call".equals(key)) runtime = Manifest.permission.CALL_PHONE;
+            else if ("calendar".equals(key)) runtime = Manifest.permission.READ_CALENDAR;
+            else if ("sms".equals(key)) runtime = Manifest.permission.READ_SMS;
+            else if ("camera".equals(key)) runtime = Manifest.permission.CAMERA;
+            else if ("post_notifications".equals(key) && Build.VERSION.SDK_INT >= 33) runtime = "android.permission.POST_NOTIFICATIONS";
+
+            if (runtime != null) {
+                final String perm = runtime;
+                runOnUiThread(() -> requestPermissions(new String[]{perm}, REQ_PERMS));
+                return out.put("ok", true).put("mode", "runtime");
+            }
+            if ("write_settings".equals(key)) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return out.put("ok", true).put("mode", "settings");
+            }
+            if ("accessibility".equals(key)) {
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return out.put("ok", true).put("mode", "settings");
+            }
+            if ("overlay".equals(key)) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return out.put("ok", true).put("mode", "settings");
+            }
+            if ("notif_listener".equals(key)) {
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return out.put("ok", true).put("mode", "settings");
+            }
+            return out.put("ok", false).put("error", "Unknown permission key");
+        } catch (Exception exc) {
+            try { return out.put("ok", false).put("error", exc.getMessage()); }
+            catch (Exception ignored) { return out; }
+        }
     }
 
     private JSONObject handleChat(String text, String defaultTarget) throws Exception {
@@ -206,8 +269,51 @@ public final class MainActivity extends Activity implements SpeechController.Lis
         JSONObject actArgs = r.actionArgs;
         JSONObject actResult = null;
 
-        // Phase D: TaskPlanner slot extraction & clarifications for natural Hinglish phone commands
+        // Phase D/Mission: TaskPlanner multi-step execution + clarifications for natural Hinglish commands
         if (!"laptop".equals(defaultTarget)) {
+            TaskPlanner.Plan plan = TaskPlanner.buildPlan(text, p.mood, p);
+            if (plan.multiStep) {
+                StringBuilder summary = new StringBuilder();
+                JSONObject pendingAction = null;
+                String confirmPrompt = "";
+                boolean reqConfirm = false;
+                for (TaskPlanner.Step st : plan.steps) {
+                    if ("needs_clarification".equals(st.status)) {
+                        summary.append("Step ").append(st.index).append(": ").append(st.clarification);
+                        break;
+                    }
+                    if (st.actionName == null) {
+                        summary.append("Step ").append(st.index).append(": Skipped ('").append(st.text).append("'). ");
+                        continue;
+                    }
+                    JSONObject sr = actions.execute(st.actionName, st.args, false, memory, cfg.getCity());
+                    if (sr.optBoolean("requires_confirm", false)) {
+                        reqConfirm = true;
+                        confirmPrompt = sr.optString("confirm_prompt");
+                        JSONObject sd = sr.optJSONObject("data");
+                        if (sd != null) pendingAction = sd.optJSONObject("pending_action");
+                        summary.append("Step ").append(st.index).append(": Confirm required — ").append(confirmPrompt);
+                        break;
+                    }
+                    summary.append("Step ").append(st.index).append(": ").append(sr.optString("summary", "Done.")).append(" | ");
+                }
+                String multiReply = summary.toString().replaceAll("\\s*\\|\\s*$", "").trim();
+                if (multiReply.isEmpty()) multiReply = "Plan ready, " + p.honorific + ".";
+                if (!incognito) {
+                    memory.addTurn("user", text, p.mood, "multi_task");
+                    memory.addTurn("assistant", multiReply, p.mood, "multi_task");
+                }
+                JSONObject multiOut = new JSONObject()
+                        .put("ok", true)
+                        .put("intent", "multi_task")
+                        .put("mood", p.mood)
+                        .put("persona", p.toJson())
+                        .put("reply", multiReply)
+                        .put("requires_confirm", reqConfirm)
+                        .put("confirm_prompt", confirmPrompt);
+                if (pendingAction != null) multiOut.put("pending_action", pendingAction);
+                return multiOut;
+            }
             String clar = TaskPlanner.detectClarification(text);
             if (clar != null) {
                 return new JSONObject().put("ok", true).put("intent", "clarify").put("mood", p.mood)
@@ -448,7 +554,18 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                         case "toggleTodo": memory.toggleTodo(p.optInt("id")); res = new JSONObject().put("ok", true); break;
                         case "delTodo": memory.deleteTodo(p.optInt("id")); res = new JSONObject().put("ok", true); break;
                         case "addFact": memory.addFact(p.optString("key"), p.optString("value")); res = new JSONObject().put("ok", true); break;
+                        case "updateFact":
+                            boolean updOk = memory.updateFact(p.optInt("id"), p.optString("key"), p.optString("value"));
+                            res = new JSONObject().put("ok", updOk);
+                            break;
                         case "delFact": memory.deleteFact(p.optInt("id")); res = new JSONObject().put("ok", true); break;
+                        case "clearTurns":
+                            int cleared = memory.clearTurns();
+                            res = new JSONObject().put("ok", true).put("removed", cleared);
+                            break;
+                        case "requestPermission":
+                            res = requestPermissionByKey(p.optString("key", ""));
+                            break;
                         case "exportMemory": res = new JSONObject().put("ok", true).put("backup", memory.exportAll()); break;
                         case "wipeMemory":
                             res = actions.execute("memory_wipe", new JSONObject(), p.optBoolean("confirmed", false), memory, cfg.getCity());
