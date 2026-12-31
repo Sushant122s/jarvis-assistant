@@ -1,8 +1,7 @@
 # J.A.R.V.I.S. Next Development Roadmap
 
 - **Date:** 2026-12-31
-- **Current Live Release:** `v2.6.0` (`ff1c6e2`, `versionCode = 16`)
-- **Current Mission State:** Production-readiness fixes verified & committed on `master`.
+- **Current Live Release:** `v2.7.0` (`versionCode = 17`, includes persistent chat history, `Clear Chat`, saved-fact editing, multi-step `TaskPlanner` runner, `speakerphone`, 11-row permissions checklist, and owner-scoped `/api/devices/rotate`).
 
 ## Priority 1 — Physical-Device QA & `v2.7.0` Release
 1. Build & publish `v2.7.0` (`versionCode = 17`) containing the mission fixes (chat history hydration, `Clear Chat`, fact editing, multi-step `TaskPlanner` runner, `speakerphone`, 11-row permissions checklist, owner-scoped token rotation).

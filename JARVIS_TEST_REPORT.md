@@ -10,6 +10,7 @@
 | Shared HUD static integrity | Python AST/regex check | `VERIFIED` | `HTML_IDS: 204 APP_REFS: 185 MISSING_IDS: []`, `app.js: 0 0`, `bridge.js: 0 0`, `HUD_STATIC_CHECK=OK` (`HUD_EXIT=0`) |
 | Python unit & API integration tests (`18` files) | `python -m unittest discover -s tests -q` | `VERIFIED` | `Ran 89 tests in 17.371s — OK` (`PY_EXIT=0`) |
 | Android sync, JUnit & strict Lint (`8` test files) | `gradle :app:syncSharedHud :app:testDebugUnitTest :app:lintDebug --no-daemon --console=plain` | `VERIFIED` | `BUILD SUCCESSFUL in 3m 24s` (`GRADLE_EXIT=0`), `TOTAL_JUNIT: tests=44 failures=0 errors=0 skipped=0`, `LINT: errors=0 warnings=40` |
+| Release `v2.7.0` APK & EXE | `assembleRelease` + `build_exe.ps1` | `VERIFIED` | APK `128,198 B` (`3DB0AEDA3F6B5811D1172B7981662CB9B98DF6C9BAA3EA653B8224988139A58D`), signer `7af5145c...3fc0`; EXE `D560A0C3...9074` smoke `HEALTH=2.7.0 PROCS_OK=True PLAN_ACTION=make_call CLEAR_OK=True` |
 | Prior release `v2.6.0` APK & EXE (`ff1c6e2`) | `assembleRelease` + `build_exe.ps1` | `VERIFIED` | APK `125,006 B` (`015A31D8...FACB`), EXE smoke `HEALTH=2.6.0 PROCS_OK=True PLAN_ACTION=make_call PLAN_CONFIRM=True` |
 | GitHub Actions CI (`v2.6.0` & `master`) | `gh run list --limit 3` | `VERIFIED` | `52823441556` (`v2.6.0`, `success` in `40s`), `52823126065` (`master`, `success` in `1m 10s`), `52820228443` (`success` in `1m 42s`) |
 
