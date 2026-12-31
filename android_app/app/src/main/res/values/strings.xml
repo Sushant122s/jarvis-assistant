@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">J.A.R.V.I.S.</string>
+    <string name="accessibility_service_label">J.A.R.V.I.S. Control</string>
+    <string name="accessibility_service_summary">Voice-triggered screen reading, scrolling, searching, and navigation only when you ask.</string>
+    <string name="accessibility_service_description">J.A.R.V.I.S. Control runs strictly when you give a voice or text command (for example: read screen, scroll down, search in app, tap a button, back, or home). It does NOT collect passwords, monitor keystrokes, record screens in secret, or send data to third parties. You can turn it off anytime in Accessibility Settings.</string>
+</resources>

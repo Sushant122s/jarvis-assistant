@@ -317,7 +317,8 @@ public final class IntentRouter {
     }
 
     public static Route route(String rawText, String currentMood, String defaultTarget, Persona persona) {
-        String text = rawText == null ? "" : rawText.trim();
+        String normalized = SpeechController.normalizeTranscript(rawText);
+        String text = normalized.isEmpty() ? (rawText == null ? "" : rawText.trim()) : normalized;
         String mood = Config.MOOD_COLORS.containsKey(currentMood) ? currentMood : "normal";
         String target = "laptop".equals(defaultTarget) ? "laptop" : "phone";
         String honorific = persona == null ? "dost" : persona.honorific;
@@ -525,21 +526,37 @@ public final class IntentRouter {
         } else if (lower.matches(".*\\b(bluetooth)\\s*(settings|setting|kholo|open|on|off)?\\b.*")) {
             actName = "open_settings";
             actArgs = args("section", "bluetooth");
-        } else if (lower.matches(".*\\b(torch|flashlight|flash light)\\b.*")) {
-            boolean turnOff = lower.matches(".*\\b(off|band|close)\\b.*");
+        } else if (lower.contains("torch") || lower.contains("flash")
+                || lower.matches(".*\\blight\\s*(on|off|jalao|jala|bujhao|bujha|band|chalu)\\b.*")) {
+            boolean turnOff = lower.matches(".*\\b(off|band|close|bujhao|bujha)\\b.*");
             actName = "torch";
             actArgs = args("on", !turnOff);
+        } else if (lower.matches(".*\\bbrightness\\b.*")) {
+            Matcher bm = Pattern.compile("(\\d{1,3})\\s*%?").matcher(lower);
+            if (bm.find()) {
+                actName = "set_brightness";
+                actArgs = args("level", Math.max(0, Math.min(100, Integer.parseInt(bm.group(1)))));
+            } else if (lower.matches(".*\\b(full|max|100)\\b.*")) {
+                actName = "set_brightness";
+                actArgs = args("level", 100);
+            } else if (lower.matches(".*\\b(up|badhao|badha|tez|increase|zyada|high)\\b.*")) {
+                actName = "set_brightness";
+                actArgs = args("delta", 20);
+            } else if (lower.matches(".*\\b(down|kam|low|decrease|ghatao|dim)\\b.*")) {
+                actName = "set_brightness";
+                actArgs = args("delta", -20);
+            }
         } else if (lower.matches(".*\\b(speaker|speakerphone|loudspeaker)\\b.*")) {
             boolean turnOff = lower.matches(".*\\b(off|band|close|disable)\\b.*");
             actName = "speakerphone";
             actArgs = args("on", !turnOff);
-        } else if (lower.matches(".*\\b(mute|unmute|awaaz band)\\b.*")) {
+        } else if (lower.matches(".*\\b(mute|unmute|awaaz band|awaj band)\\b.*")) {
             actName = "volume_mute";
             actArgs = args();
-        } else if (lower.matches(".*\\b(volume|awaaz|sound)\\b.*\\b(up|badhao|badha|tez|zyada)\\b.*")) {
+        } else if (lower.matches(".*\\b(volume|awaaz|awaj|sound)\\b.*\\b(up|badhao|badha|tez|zyada|full|max|increase)\\b.*")) {
             actName = "volume_change";
-            actArgs = args("delta", 2);
-        } else if (lower.matches(".*\\b(volume|awaaz|sound)\\b.*\\b(down|kam|dhire|low)\\b.*")) {
+            actArgs = args("delta", lower.matches(".*\\b(full|max)\\b.*") ? 6 : 2);
+        } else if (lower.matches(".*\\b(volume|awaaz|awaj|sound)\\b.*\\b(down|kam|dhire|low|decrease)\\b.*")) {
             actName = "volume_change";
             actArgs = args("delta", -2);
         } else if (lower.contains("timer")) {
@@ -559,23 +576,28 @@ public final class IntentRouter {
                 hour = Integer.parseInt(m.group(1));
                 min = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
                 String ap = m.group(3);
-                if (ap != null && ap.equalsIgnoreCase("pm") && hour < 12) hour += 12;
-                if (ap != null && ap.equalsIgnoreCase("am") && hour == 12) hour = 0;
+                boolean isEvening = lower.matches(".*\\b(shaam|sham|raat|dopahar|evening|night)\\b.*");
+                boolean isMorning = lower.matches(".*\\b(subah|morning)\\b.*");
+                if ((ap != null && ap.equalsIgnoreCase("pm")) || (ap == null && isEvening)) {
+                    if (hour < 12) hour += 12;
+                } else if ((ap != null && ap.equalsIgnoreCase("am")) || (ap == null && isMorning)) {
+                    if (hour == 12) hour = 0;
+                }
             }
             actName = "set_alarm";
             actArgs = args("hour", Math.max(0, Math.min(23, hour)), "minute", Math.max(0, Math.min(59, min)));
         } else if (lower.matches(".*\\b(device info|phone info|android version|phone model|model batao|phone details)\\b.*")) {
             actName = "device_info";
             actArgs = args();
-        } else if (lower.matches(".*\\b(next song|agla gaana|next track|skip song)\\b.*")) {
+        } else if (lower.matches(".*\\b(next song|agla gaana|next track|skip song|gaana badlo|change song)\\b.*")) {
             actName = "media_control";
             actArgs = args("command", "next");
         } else if (lower.matches(".*\\b(previous song|pichla gaana|prev song|previous track)\\b.*")) {
             actName = "media_control";
             actArgs = args("command", "previous");
-        } else if (lower.matches("^(?:pause|gaana roko|music pause|resume|play pause|media toggle)$")) {
+        } else if (lower.matches("^(?:pause|gaana roko|music pause|stop music|stop song|music band karo|resume|resume song|play pause|media toggle)$")) {
             actName = "media_control";
-            actArgs = args("command", lower.contains("pause") || lower.contains("roko") ? "pause" : "play_pause");
+            actArgs = args("command", (lower.contains("pause") || lower.contains("roko") || lower.contains("stop") || lower.contains("band")) ? "pause" : "play_pause");
         } else if (lower.matches("^(?:share)\\s+(.+)$")) {
             Matcher sm = Pattern.compile("^share\\s+(.+)$", Pattern.CASE_INSENSITIVE).matcher(text.trim());
             if (sm.find()) {

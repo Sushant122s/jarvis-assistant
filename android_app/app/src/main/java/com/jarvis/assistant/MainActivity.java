@@ -622,6 +622,11 @@ public final class MainActivity extends Activity implements SpeechController.Lis
                         case "openAccessibilitySettings":
                             res = actions.execute("accessibility_settings", new JSONObject(), false, memory, cfg.getCity());
                             break;
+                        case "openAppInfo":
+                            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                            res = new JSONObject().put("ok", true);
+                            break;
                         case "openNotifSettings":
                             res = actions.execute("notif_settings", new JSONObject(), false, memory, cfg.getCity());
                             break;

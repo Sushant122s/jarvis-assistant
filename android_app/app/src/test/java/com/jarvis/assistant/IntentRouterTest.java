@@ -239,4 +239,42 @@ public class IntentRouterTest {
         assertEquals("speakerphone", spOff.actionName);
         assertFalse(spOff.actionArgs.optBoolean("on"));
     }
+
+    @Test
+    public void v28NaturalVoiceCommandsMatchAccurately() {
+        IntentRouter.Route yt = IntentRouter.route("Hey Jarvis you tube par kesariya play karo", "normal", "phone", boy);
+        assertEquals("youtube_play", yt.actionName);
+        assertTrue(yt.actionArgs.optString("query").toLowerCase().contains("kesariya"));
+
+        IntentRouter.Route tOn = IntentRouter.route("torch light jalao", "normal", "phone", boy);
+        assertEquals("torch", tOn.actionName);
+        assertTrue(tOn.actionArgs.optBoolean("on"));
+
+        IntentRouter.Route tOff = IntentRouter.route("light band karo", "normal", "phone", boy);
+        assertEquals("torch", tOff.actionName);
+        assertFalse(tOff.actionArgs.optBoolean("on"));
+
+        IntentRouter.Route br = IntentRouter.route("brightness 50", "normal", "phone", boy);
+        assertEquals("set_brightness", br.actionName);
+        assertEquals(50, br.actionArgs.optInt("level"));
+
+        IntentRouter.Route brFull = IntentRouter.route("brightness full", "normal", "phone", boy);
+        assertEquals("set_brightness", brFull.actionName);
+        assertEquals(100, brFull.actionArgs.optInt("level"));
+
+        IntentRouter.Route vol = IntentRouter.route("awaj badhao", "normal", "phone", boy);
+        assertEquals("volume_change", vol.actionName);
+
+        IntentRouter.Route nxt = IntentRouter.route("gaana badlo", "normal", "phone", boy);
+        assertEquals("media_control", nxt.actionName);
+        assertEquals("next", nxt.actionArgs.optString("command"));
+
+        IntentRouter.Route stopM = IntentRouter.route("music band karo", "normal", "phone", boy);
+        assertEquals("media_control", stopM.actionName);
+        assertEquals("pause", stopM.actionArgs.optString("command"));
+
+        IntentRouter.Route alm = IntentRouter.route("shaam 6 baje alarm", "normal", "phone", boy);
+        assertEquals("set_alarm", alm.actionName);
+        assertEquals(18, alm.actionArgs.optInt("hour"));
+    }
 }

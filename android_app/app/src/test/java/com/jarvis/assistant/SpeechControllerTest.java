@@ -34,4 +34,32 @@ public class SpeechControllerTest {
         assertFalse(SpeechController.isHindiOrHinglish("CPU utilization is steady at 24 percent."));
         assertFalse(SpeechController.isHindiOrHinglish(""));
     }
+
+    @Test
+    public void normalizeTranscriptFixesSplitBrandsAndFillers() {
+        assertEquals("youtube kholo", SpeechController.normalizeTranscript("Hey Jarvis you tube kholo"));
+        assertEquals("whatsapp open", SpeechController.normalizeTranscript("ok friday whats app open"));
+        assertEquals("torch jalao", SpeechController.normalizeTranscript("bhai torch light jalao"));
+        assertEquals("awaaz badhao", SpeechController.normalizeTranscript("awaj badhao"));
+        assertEquals("alarm 7 baje", SpeechController.normalizeTranscript("alram 7 baje"));
+        assertEquals("", SpeechController.normalizeTranscript("   "));
+    }
+
+    @Test
+    public void scoreVoicePrefersHighQualityNeuralIndianVoice() {
+        int neuralHi = SpeechController.scoreVoice("hi-in-x-hia-network", "hi", "IN", true, 400, "hi", true);
+        int lowHi = SpeechController.scoreVoice("hi-in-x-hid-local", "hi", "IN", false, 100, "hi", false);
+        int usFallback = SpeechController.scoreVoice("en-us-x-sfg-local", "en", "US", false, 200, "hi", true);
+        assertTrue(neuralHi > lowHi);
+        assertTrue(lowHi > usFallback);
+        assertEquals(-1, SpeechController.scoreVoice("fr-fr-local", "fr", "FR", false, 400, "hi", true));
+    }
+
+    @Test
+    public void cleanForSpeechReplacesUrlsCleanly() {
+        String out = SpeechController.cleanForSpeech("Check https://example.com/test now & enjoy!");
+        assertTrue(out.contains("link"));
+        assertTrue(out.contains("and"));
+        assertFalse(out.contains("https://"));
+    }
 }

@@ -1525,6 +1525,11 @@
         await bridge.openAccessibilitySettings();
         toast("Enable 'J.A.R.V.I.S. Control' for in-app actions!");
       });
+      $("btnOpenAppInfo")?.addEventListener("click", async () => {
+        sfx.click();
+        await bridge.openAppInfo();
+        toast("Tap ⋮ (top right) → Allow restricted settings!");
+      });
       $("btnNotifPerm")?.addEventListener("click", async () => {
         sfx.click();
         await bridge.openNotifSettings();

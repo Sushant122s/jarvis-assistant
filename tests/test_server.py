@@ -59,7 +59,7 @@ class TestJarvisServer(unittest.TestCase):
     def test_health_state_and_chat(self):
         code, health = self._req("GET", "/api/health")
         self.assertEqual(code, 200)
-        self.assertEqual(health["version"], "2.7.0")
+        self.assertEqual(health["version"], "2.8.0")
         self.assertEqual(health["assistant_name"], "J.A.R.V.I.S.")
 
         code, chat = self._req("POST", "/api/chat", {"text": "roast mode on"})

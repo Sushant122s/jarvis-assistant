@@ -2,6 +2,7 @@ package com.jarvis.assistant;
 
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
@@ -52,6 +53,7 @@ public final class SpeechController {
     private boolean ttsReady = false;
     private MediaPlayer player;
     private boolean lastArmFollowUp = false;
+    private String lastPartialText = "";
 
     public SpeechController(Context ctx, Listener listener) {
         this.ctx = ctx.getApplicationContext();
@@ -59,20 +61,79 @@ public final class SpeechController {
         initTts();
     }
 
-    /** Clean acronyms, symbols, currencies, and emojis so TTS pronounces naturally. */
+    /** Clean acronyms, URLs, symbols, currencies, and emojis so TTS pronounces naturally. */
     public static String cleanForSpeech(String raw) {
         if (raw == null) return "";
         String s = raw;
+        s = s.replaceAll("https?://\\S+", "link");
         s = s.replace("F.R.I.D.A.Y.", "Friday").replace("J.A.R.V.I.S.", "Jarvis");
         s = s.replace("°C", " degree celsius").replace("°F", " degree fahrenheit");
         s = s.replace("₹", " rupaye ").replace("$", " dollars ");
-        s = s.replace("%", " percent ");
-        s = s.replace("—", ", ").replace("·", ", ").replace("|", ", ").replace("_", " ");
+        s = s.replace("%", " percent ").replace("&", " and ");
+        s = s.replace("—", ", ").replace("·", ", ").replace("|", ", ").replace("_", " ").replace("=", " equals ");
         s = s.replace("`", "").replace("*", "").replace("#", "");
         // Strip emojis / non-standard symbols while preserving Latin + Devanagari + punctuation
         s = s.replaceAll("[^\\p{L}\\p{N}\\p{M}\\s.,!?':;()\\-]", " ");
-        s = s.replaceAll("\\s+", " ").trim();
+        s = s.replaceAll("\\.{2,}", ". ").replaceAll("\\s+", " ").trim();
         return s;
+    }
+
+    /**
+     * Normalize noisy Android/Samsung STT transcripts so commands match reliably.
+     * Fixes split brand names ("you tube" -> "youtube", "whats app" -> "whatsapp"),
+     * common phonetic spellings, and leading assistant wake/filler words.
+     */
+    public static String normalizeTranscript(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().replaceAll("\\s+", " ");
+        if (s.isEmpty()) return "";
+        // Fix common split brand/command words from Google/Samsung STT
+        s = s.replaceAll("(?i)\\byou\\s+tube\\b", "youtube");
+        s = s.replaceAll("(?i)\\bwhat'?s\\s+app\\b", "whatsapp");
+        s = s.replaceAll("(?i)\\binsta\\s+gram\\b", "instagram");
+        s = s.replaceAll("(?i)\\bspot\\s+ify\\b", "spotify");
+        s = s.replaceAll("(?i)\\btele\\s+gram\\b", "telegram");
+        s = s.replaceAll("(?i)\\bface\\s+book\\b", "facebook");
+        s = s.replaceAll("(?i)\\btorch\\s+light\\b", "torch");
+        s = s.replaceAll("(?i)\\bflash\\s+light\\b", "flashlight");
+        s = s.replaceAll("(?i)\\bspeaker\\s+phone\\b", "speakerphone");
+        s = s.replaceAll("(?i)\\bloud\\s+speaker\\b", "loudspeaker");
+        s = s.replaceAll("(?i)\\bawaj\\b", "awaaz");
+        s = s.replaceAll("(?i)\\bvolum\\b", "volume");
+        s = s.replaceAll("(?i)\\balram\\b", "alarm");
+        s = s.replaceAll("(?i)\\bplay\\s+store\\b", "playstore");
+        // Strip leading wake words / polite filler once ("hey jarvis open youtube" -> "open youtube")
+        s = s.replaceFirst("(?i)^(?:hey|ok|okay|hi|hello|arre|are|sun\\s+na|suno)?[\\s,]*(?:jarvis|j\\.a\\.r\\.v\\.i\\.s\\.|friday|f\\.r\\.i\\.d\\.a\\.y\\.)[\\s,.:!?-]*", "");
+        s = s.replaceFirst("(?i)^(?:bhai|yaar|bro|please|plz|zara|ek\\s+kaam\\s+karo)[\\s,]+", "");
+        return s.trim();
+    }
+
+    /** Score an Android TTS Voice (higher is better: locale match, high quality, neural/network, gender). */
+    public static int scoreVoice(String voiceName, String lang, String country, boolean networkRequired,
+                                 int quality, String targetLang, boolean wantFemale) {
+        if (lang == null || (!targetLang.equals(lang) && !("hi".equals(targetLang) && "en".equals(lang)))) {
+            return -1;
+        }
+        String n = voiceName == null ? "" : voiceName.toLowerCase(Locale.ROOT);
+        int score = 0;
+        if (targetLang.equals(lang) && "IN".equalsIgnoreCase(country)) score += 60;
+        else if ("IN".equalsIgnoreCase(country)) score += 30;
+        else if (targetLang.equals(lang)) score += 10;
+
+        // Strongly favor high-quality / neural / network Google or Samsung HD voices
+        if (quality >= Voice.QUALITY_VERY_HIGH) score += 45;
+        else if (quality >= Voice.QUALITY_HIGH) score += 35;
+        else if (quality >= Voice.QUALITY_NORMAL) score += 15;
+        if (n.contains("network") || n.contains("neural") || n.contains("wavenet") || n.contains("hd")) score += 25;
+        if (!networkRequired) score += 6;
+
+        boolean isFemName = n.contains("female") || n.contains("hia") || n.contains("hic") || n.contains("hie")
+                || n.contains("end") || n.contains("ind-c") || n.contains("ind-a") || n.contains("sfg") || n.contains("ena");
+        boolean isMaleName = n.contains("male") || n.contains("hib") || n.contains("hid") || n.contains("hif")
+                || n.contains("ind-b") || n.contains("ind-d") || n.contains("enc") || n.contains("enb");
+        if (wantFemale && isFemName) score += 30;
+        if (!wantFemale && isMaleName) score += 30;
+        return score;
     }
 
     /** Detect whether text is primarily Hindi / Hinglish so the hi-IN voice pronounces it cleanly. */
@@ -92,6 +153,13 @@ public final class SpeechController {
             ttsReady = (status == TextToSpeech.SUCCESS);
             if (ttsReady) {
                 tts.setLanguage(new Locale("hi", "IN"));
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                    AudioAttributes attrs = new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build();
+                    tts.setAudioAttributes(attrs);
+                }
                 tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String id) {}
                     @Override public void onDone(String id) { main.post(() -> listener.onSpeakDone(lastArmFollowUp)); }
@@ -120,24 +188,46 @@ public final class SpeechController {
                     @Override public void onRmsChanged(float v) {}
                     @Override public void onBufferReceived(byte[] b) {}
                     @Override public void onEndOfSpeech() {}
-                    @Override public void onError(int err) { listener.onMicError("code_" + err); }
+                    @Override public void onError(int err) {
+                        // Recover from transient no-match if partial speech was already captured
+                        if ((err == SpeechRecognizer.ERROR_NO_MATCH || err == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                                && !lastPartialText.isEmpty()) {
+                            String recovered = normalizeTranscript(lastPartialText);
+                            lastPartialText = "";
+                            if (!recovered.isEmpty()) {
+                                listener.onMicFinal(recovered);
+                                return;
+                            }
+                        }
+                        lastPartialText = "";
+                        listener.onMicError("code_" + err);
+                    }
                     @Override public void onResults(Bundle results) {
                         ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        if (list != null && !list.isEmpty()) {
-                            String best = list.get(0);
+                        String chosen = "";
+                        if (list != null) {
+                            // Use index 0 (highest confidence from recognizer), never a longer hallucination
                             for (String cand : list) {
-                                if (cand != null && cand.trim().length() > best.trim().length()
-                                        && !cand.trim().isEmpty()) {
-                                    best = cand.trim();
+                                if (cand != null && !cand.trim().isEmpty()) {
+                                    chosen = cand.trim();
                                     break;
                                 }
                             }
-                            listener.onMicFinal(best.trim());
-                        } else listener.onMicError("no_speech");
+                        }
+                        if (chosen.isEmpty() && !lastPartialText.isEmpty()) {
+                            chosen = lastPartialText;
+                        }
+                        lastPartialText = "";
+                        String normalized = normalizeTranscript(chosen);
+                        if (!normalized.isEmpty()) listener.onMicFinal(normalized);
+                        else listener.onMicError("no_speech");
                     }
                     @Override public void onPartialResults(Bundle partial) {
                         ArrayList<String> list = partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                        if (list != null && !list.isEmpty()) listener.onMicPartial(list.get(0));
+                        if (list != null && !list.isEmpty() && list.get(0) != null) {
+                            lastPartialText = list.get(0).trim();
+                            listener.onMicPartial(lastPartialText);
+                        }
                     }
                     @Override public void onEvent(int t, Bundle b) {}
                 });
@@ -158,6 +248,7 @@ public final class SpeechController {
                 intent.putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", allowed);
             }
             try {
+                lastPartialText = "";
                 recognizer.startListening(intent);
             } catch (Exception exc) {
                 listener.onMicError("start_failed");
@@ -228,8 +319,10 @@ public final class SpeechController {
             return;
         }
         try {
-            float rate = Math.max(0.65f, Math.min(1.6f, persona.ttsRate * userRateMul));
-            float pitch = Math.max(0.65f, Math.min(1.5f, persona.ttsPitch * userPitchMul));
+            float baseRate = "female".equals(persona.personaGender) ? persona.ttsRate * 0.96f : persona.ttsRate * 0.98f;
+            float basePitch = "female".equals(persona.personaGender) ? persona.ttsPitch * 1.02f : persona.ttsPitch * 0.97f;
+            float rate = Math.max(0.65f, Math.min(1.55f, baseRate * userRateMul));
+            float pitch = Math.max(0.70f, Math.min(1.45f, basePitch * userPitchMul));
             tts.setSpeechRate(rate);
             tts.setPitch(pitch);
 
@@ -246,21 +339,14 @@ public final class SpeechController {
                 for (Voice v : voices) {
                     Locale loc = v.getLocale();
                     if (loc == null) continue;
-                    String lang = loc.getLanguage();
-                    if (!targetLang.equals(lang) && !("hi".equals(targetLang) && "en".equals(lang))) continue;
-                    String n = v.getName().toLowerCase(Locale.ROOT);
-                    int score = 0;
-                    if (targetLang.equals(lang) && "IN".equalsIgnoreCase(loc.getCountry())) score += 50;
-                    else if ("IN".equalsIgnoreCase(loc.getCountry())) score += 25;
-                    if (!v.isNetworkConnectionRequired()) score += 5;
-                    // Prefer higher-quality neural/network Google voices when online
-                    if (n.contains("network") || n.contains("neural") || n.contains("wavenet")) score += 20;
-                    boolean isFemName = n.contains("female") || n.contains("hia") || n.contains("hic")
-                            || n.contains("end") || n.contains("ind-c") || n.contains("ind-a") || n.contains("sfg") || n.contains("ena");
-                    boolean isMaleName = n.contains("male") || n.contains("hib") || n.contains("hid")
-                            || n.contains("ind-b") || n.contains("ind-d") || n.contains("enc") || n.contains("enb");
-                    if (wantFemale && isFemName) score += 30;
-                    if (!wantFemale && isMaleName) score += 30;
+                    int score = scoreVoice(
+                            v.getName(),
+                            loc.getLanguage(),
+                            loc.getCountry(),
+                            v.isNetworkConnectionRequired(),
+                            v.getQuality(),
+                            targetLang,
+                            wantFemale);
                     if (score > bestScore) { bestScore = score; best = v; }
                 }
                 if (best != null) tts.setVoice(best);
